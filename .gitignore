@@ -1,7 +1,7 @@
 __pycache__/
 *.pyc
 .pytest_cache/
-results/*.jsonl
+results/**/*.jsonl
 runs/
 *.egg-info/
 .venv/
