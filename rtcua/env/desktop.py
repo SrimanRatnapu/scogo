@@ -271,8 +271,10 @@ class DesktopEnv:
         self._thread = threading.Thread(target=self._capture_loop, args=(mon,), name="rtcua-capture", daemon=True)
         self._thread.start()
         try:
-            await asyncio.wait_for(self._first.wait(), 5.0)
+            await asyncio.wait_for(self._first.wait(), 5.0)     # set by the first frame, or by a capture error
         except asyncio.TimeoutError:
+            pass
+        if self._last_frame is None:
             raise RuntimeError(f"screen capture produced no frame: {self._error!r}") from self._error
 
     async def close(self) -> None:
@@ -333,6 +335,11 @@ class DesktopEnv:
         except BaseException as e:   # surface to start() / logs instead of dying silently
             self._error = e
             print(f"[DesktopEnv] capture thread stopped: {e!r}", file=sys.stderr)
+            if self._loop is not None:
+                try:
+                    self._loop.call_soon_threadsafe(self._first.set)    # wake start() now
+                except RuntimeError:
+                    pass
 
     def _publish(self, frame: Frame) -> None:
         self.frames_received += 1

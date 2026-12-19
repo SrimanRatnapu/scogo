@@ -53,7 +53,9 @@ def make_backend(args: argparse.Namespace, env: BrowserEnv, persistent: bool, se
 
 async def run_one(args: argparse.Namespace, task, seed: int, cname: str) -> dict:
     spec = CONFIGS[cname]
-    env = BrowserEnv(arena_url(task.id, seed))
+    record = getattr(args, "record_dir", None)
+    env = BrowserEnv(arena_url(task.id, seed), record_video_dir=record)
+    env.click_ripples = bool(record)
     env.snapshots = args.backend == "sim"
     await env.start()
     await asyncio.sleep(0.4)                     # let the first screencast frames arrive
@@ -105,7 +107,10 @@ async def run_one(args: argparse.Namespace, task, seed: int, cname: str) -> dict
         pass
     await model.close()
     await env.close()
-    return summarize(task, seed, cname, args.backend, t0, speech_end, state, agent)
+    row = summarize(task, seed, cname, args.backend, t0, speech_end, state, agent)
+    if env.video_path:
+        row["video"], row["video_offset_s"] = env.video_path, t0 - env.video_t0
+    return row
 
 
 def summarize(task, seed, cname, backend, t0, speech_end, state, agent) -> dict:

@@ -55,7 +55,7 @@ def xvfb_display():
     if num is None:
         pytest.skip("no free X display number")
     disp = f":{num}"
-    xvfb = subprocess.Popen(["Xvfb", disp, "-screen", "0", "1280x800x24", "-nolisten", "tcp"],
+    xvfb = subprocess.Popen(["Xvfb", disp, "-screen", "0", "1280x800x24", "-nolisten", "tcp", "-noreset"],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     tmp = tempfile.mkdtemp(prefix="rtcua-chrome-")
     page = os.path.join(tmp, "page.html")
@@ -221,6 +221,88 @@ def test_webspeech_websocket_protocol():
         assert final.speech_end_t is not None and 0.35 < final.t - final.speech_end_t < 0.5
 
     asyncio.run(main())
+
+
+def test_webspeech_page_in_chromium():
+    """The served page itself: typed input becomes word-by-word partials + a
+    final, status lines show up in the log, and the energy VAD (fed by
+    Chromium's fake microphone, which beeps) produces on/off edges."""
+    pytest.importorskip("playwright")
+    from playwright.async_api import async_playwright
+
+    from rtcua.env.browser import launch_chromium
+    from rtcua.stt.webspeech import WebSpeechSource
+
+    async def main() -> None:
+        src = WebSpeechSource(port=0)
+        await src.start()
+        events: list[SttEvent] = []
+
+        async def collect() -> None:
+            async for ev in src.events():
+                events.append(ev)
+
+        collector = asyncio.create_task(collect())
+        pw = await async_playwright().start()
+        try:
+            try:
+                browser = await launch_chromium(pw, headless=True)
+            except Exception as e:  # noqa: BLE001
+                pytest.skip(f"no Chromium: {e}")
+            ctx = await browser.new_context(permissions=["microphone"])
+            page = await ctx.new_page()
+            errors: list[str] = []
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            await page.goto(src.url)
+            await page.wait_for_function("document.getElementById('connText').textContent === 'connected'")
+            await src.status("agent ready")
+            await page.type("#typed", "click the submit button", delay=15)
+            await page.press("#typed", "Enter")
+            for _ in range(100):
+                if any(e.final for e in events):
+                    break
+                await asyncio.sleep(0.02)
+            got = [(e.utterance_id, e.text, e.final, e.vad) for e in events]
+            assert got == [(1, "", False, True), (1, "click", False, None), (1, "click the", False, None),
+                           (1, "click the submit", False, None), (1, "click the submit", False, False),
+                           (1, "click the submit button", True, None)], got
+            assert "agent ready" in await page.inner_text("#log")
+            await browser.close()
+
+            # energy VAD on Chromium's fake microphone
+            browser = await _launch_fake_mic(pw)
+            page = await browser.new_page()
+            page.on("pageerror", lambda e: errors.append(str(e)))
+            await page.goto(src.url)
+            await page.wait_for_function("document.getElementById('connText').textContent === 'connected'")
+            events.clear()
+            await page.click("#mic")
+            for _ in range(150):
+                if sum(e.vad is False for e in events) >= 2:
+                    break
+                await asyncio.sleep(0.02)
+            edges = [e.vad for e in events if e.vad is not None]
+            assert edges[:4] == [True, False, True, False], edges
+            assert not errors, errors
+            await browser.close()
+        finally:
+            collector.cancel()
+            await pw.stop()
+            await src.close()
+
+    asyncio.run(main())
+
+
+async def _launch_fake_mic(pw):
+    """Headless Chromium whose microphone is a synthetic beep (same fallback as launch_chromium)."""
+    args = ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]
+    try:
+        return await pw.chromium.launch(headless=True, args=args)
+    except Exception:
+        for path in (os.environ.get("CHROMIUM_PATH"), "/opt/pw-browsers/chromium_headless_shell"):
+            if path and os.path.exists(path):
+                return await pw.chromium.launch(headless=True, executable_path=path, args=args)
+        raise
 
 
 def test_webspeech_feeds_intent_tracker():

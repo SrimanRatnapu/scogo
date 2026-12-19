@@ -168,6 +168,8 @@ def make_env(args: argparse.Namespace) -> Any:
 def make_model(args: argparse.Namespace, env: Any) -> Any:
     if args.sim:
         from .model.sim import SimBackend
+        if hasattr(env, "snapshots"):
+            env.snapshots = True              # per-frame ground truth: the sim only knows what its frame showed
         return SimBackend(env.oracle)
     from .model.gemini import GeminiBackend
     return GeminiBackend(model=args.model, reasoning_effort=args.reasoning_effort or None)

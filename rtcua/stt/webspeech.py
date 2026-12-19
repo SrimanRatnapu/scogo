@@ -351,8 +351,8 @@ PAGE = r"""<!doctype html>
     const text = typed.value.trim();
     if (!text) return;
     clearTimeout(typingTimer);
+    setVad(false);                                         // like speech: the pause comes before the endpoint
     send({ type: 'final', text, since_voice_ms: sinceVoice() });
-    setVad(false);
     showFinal(text);
     typed.value = ''; sentWords = 0;
   });
