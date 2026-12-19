@@ -6,13 +6,11 @@ frame, and only spend inference when something relevant changed.
 """
 from __future__ import annotations
 
-import io
 from dataclasses import dataclass
 from typing import Optional
 
 import cv2
 import numpy as np
-from PIL import Image
 
 THUMB_W, THUMB_H = 96, 60
 
@@ -112,6 +110,12 @@ def anchor(grounded: np.ndarray, latest: np.ndarray, x: float, y: float,
         return AnchorResult(False, x, y, "lost", float(best))   # ambiguous (e.g. repeated tiles)
     nx = sx0 + loc[0] + (x - tx0)
     ny = sy0 + loc[1] + (y - ty0)
+    # the context matched; the exact spot we are about to click must match too
+    inner_old, _, _ = _patch(grounded, x, y, 16, 10)
+    inner_new, _, _ = _patch(latest, nx, ny, 16, 10)
+    if inner_old.shape != inner_new.shape or \
+            np.abs(inner_old.astype(np.int16) - inner_new.astype(np.int16)).mean() > 2 * same_mad:
+        return AnchorResult(False, x, y, "lost", float(best))
     return AnchorResult(True, nx, ny, "relocated", float(best))
 
 
@@ -120,14 +124,18 @@ def model_image(jpeg: bytes, max_side: int = 768, quality: int = 70) -> tuple[by
     """Downscale a frame for the model.  Fewer pixels -> fewer image tokens ->
     shorter prefill -> lower time-to-first-token.  768 px fits a single tile
     for Gemini-class models (258 tokens) while keeping 14px UI text legible."""
-    im = Image.open(io.BytesIO(jpeg))
-    w, h = im.size
+    buf = np.frombuffer(jpeg, np.uint8)
+    probe = cv2.imdecode(buf, cv2.IMREAD_REDUCED_COLOR_8)        # cheap size probe
+    if probe is None:
+        raise ValueError("undecodable frame")
+    w, h = probe.shape[1] * 8, probe.shape[0] * 8
     s = min(1.0, max_side / max(w, h))
-    if s < 1.0:
-        im.draft("RGB", (int(w * s), int(h * s)))
-        im = im.convert("RGB").resize((max(1, int(w * s)), max(1, int(h * s))), Image.BILINEAR)
-    else:
-        im = im.convert("RGB")
-    buf = io.BytesIO()
-    im.save(buf, format="JPEG", quality=quality)
-    return buf.getvalue(), im.size[0], im.size[1]
+    # let libjpeg do most of the downscale in the DCT domain when it can
+    flag = cv2.IMREAD_REDUCED_COLOR_2 if s <= 0.5 else cv2.IMREAD_COLOR
+    im = cv2.imdecode(buf, flag)
+    w, h = (im.shape[1] * 2, im.shape[0] * 2) if flag != cv2.IMREAD_COLOR else (im.shape[1], im.shape[0])
+    tw, th = max(1, round(w * s)), max(1, round(h * s))
+    if (im.shape[1], im.shape[0]) != (tw, th):
+        im = cv2.resize(im, (tw, th), interpolation=cv2.INTER_AREA)
+    ok, enc = cv2.imencode(".jpg", im, [cv2.IMWRITE_JPEG_QUALITY, quality])
+    return enc.tobytes(), tw, th

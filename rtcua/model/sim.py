@@ -26,7 +26,7 @@ from ..protocol import BASELINE_SYSTEM_PROMPT, SYSTEM_PROMPT
 from ..types import now
 from .base import InferRequest, StreamResult, build_user_text, image_tokens
 
-Oracle = Callable[[str], Awaitable[list[str]]]
+Oracle = Callable[..., Awaitable[list[str]]]   # (text, frame) -> DSL lines
 
 
 @dataclass
@@ -60,8 +60,8 @@ class SimBackend:
     async def stream(self, req: InferRequest, result: StreamResult) -> AsyncIterator[str]:
         p = self.p
         result.t_start = now()
-        # The "model" looks at the world as it is *now* (= the frame it was sent).
-        lines = await self.oracle(req.transcript)
+        # The "model" knows exactly what was on the frame it was sent — no more.
+        lines = await self.oracle(req.transcript, req.frame)
         system = req.system_prompt or (BASELINE_SYSTEM_PROMPT if req.verbose else SYSTEM_PROMPT)
         img_tok = image_tokens(req.image_w, req.image_h)
         in_tok = img_tok + (len(system) + len(build_user_text(req))) // 4

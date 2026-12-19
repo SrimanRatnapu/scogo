@@ -261,15 +261,36 @@
     }
     return out;
   };
+  function clickStr(x, y, w, hgt) {
+    return 'C ' + Math.round((x + w / 2) / VW * 1000) + ' ' + Math.round((y + hgt / 2) / VH * 1000);
+  }
   function C(aid) {
     const el = byAid(aid);
     if (!el) return null;
     const r = isVisible(el);
-    if (!r) return null;
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    return 'C ' + Math.round(cx / VW * 1000) + ' ' + Math.round(cy / VH * 1000);
+    return r ? clickStr(r.left, r.top, r.width, r.height) : null;
   }
-  function clickOrWait(aid) { const c = aid && C(aid); return c ? [c] : ['W']; }
+
+  // ---------------- views: what the oracle is allowed to look at ----------------
+  // The oracle never touches the DOM directly; it reads through a view `V`, either
+  // the live DOM or a stored snapshot (arena.snapshot()) of the state a frame showed.
+  function activeAid() { const el = document.activeElement; return el && el.dataset ? el.dataset.aid || null : null; }
+  function liveView() {
+    return {
+      live: true, goal: A.goalReached, focused: activeAid(), st: (T && T.state) ? T.state() : {},
+      C,
+      value: aid => { const el = byAid(aid); return el ? el.value : ''; },
+    };
+  }
+  function snapView(s) {
+    return {
+      live: false, goal: s.goal, focused: s.focused, st: s.st,
+      C: aid => { const e = s.els[aid]; return e && e.vis ? clickStr(e.x, e.y, e.w, e.h) : null; },
+      value: aid => (aid in s.values ? s.values[aid] : ''),
+    };
+  }
+  let V = null;
+  function clickOrWait(aid) { const c = aid && V.C(aid); return c ? [c] : ['W']; }
 
   // ---------------- page chrome ----------------
   const NAV = ['Home', 'Expenses', 'Documents', 'Contacts', 'Meetings', 'Reports', 'Settings'];
@@ -358,6 +379,7 @@
       A.schedule = { modal_at: at };
       T.dynamics.push({ at, fn: () => { modalOpen = true; overlay.classList.add('show'); } });
     };
+    T.state = () => ({ modalOpen });
     T.isCorrect = aid => ['save', 'modal_accept', 'modal_close'].includes(aid);
     T.onClick = function (aid) {
       if (aid === 'modal_accept' || aid === 'modal_close') {
@@ -370,7 +392,7 @@
     T.oracle = function (words) {
       const t = resolveTarget(words, { save: 'save', cancel: 'cancel', share: 'share' });
       if (!t) return ['W'];
-      if (modalOpen) return clickOrWait('modal_accept');
+      if (V.st.modalOpen) return clickOrWait('modal_accept');
       return clickOrWait(t);
     };
     return T;
@@ -432,14 +454,14 @@
       const value = orig.slice(ti + 1, ii).join(' ');
       const fm = findLast(words, { name: 'name', email: 'email' }, ii);
       if (!fm) return ['W'];
-      const inp = byAid(fm.key);
+      const cur = V.value(fm.key);
       const acts = [];
-      if (inp.value.trim().toLowerCase() !== value.toLowerCase()) {
-        if (document.activeElement !== inp) { const c = C(fm.key); if (!c) return ['W']; acts.push(c); }
-        if (inp.value !== '') acts.push('K Control+A');
+      if (cur.trim().toLowerCase() !== value.toLowerCase()) {
+        if (V.focused !== fm.key) { const c = V.C(fm.key); if (!c) return ['W']; acts.push(c); }
+        if (cur !== '') acts.push('K Control+A');
         acts.push('T ' + value);
       }
-      if (findLast(words, { save: 'save' }, fm.end)) { const c = C('save'); if (c) acts.push(c); }
+      if (findLast(words, { save: 'save' }, fm.end)) { const c = V.C('save'); if (c) acts.push(c); }
       return acts.length ? acts : ['W'];
     };
     return T;
@@ -484,6 +506,7 @@
         $('#dd_' + k).style.left = (b.offsetLeft) + 'px';
       }
     };
+    T.state = () => ({ openMenu });
     T.isCorrect = aid => aid === 'menu_file' || aid === 'file_export';
     T.onClick = function (aid) {
       if (aid && aid.startsWith('menu_')) { const m = aid.slice(5); setOpen(openMenu === m ? null : m); return; }
@@ -501,7 +524,7 @@
       const item = resolveTarget(words, ITEMS, mm ? mm.end : 1);
       if (!mm && !item) return ['W'];
       const menuKey = item ? item.split('_')[0] : mm.key;
-      if (openMenu === menuKey) return item ? clickOrWait(item) : ['W'];
+      if (V.st.openMenu === menuKey) return item ? clickOrWait(item) : ['W'];
       return clickOrWait('menu_' + menuKey);
     };
     return T;
@@ -591,6 +614,7 @@
         h('h2', { id: 'dlg_title' }, ''), h('p', {}, 'This draft will be permanently deleted. This cannot be undone.'),
         h('div', { class: 'row' }, btn('confirm_cancel', 'Cancel'), btn('confirm_delete', 'Delete', 'danger'))));
     };
+    T.state = () => ({ dialogDoc, deleted: Array.from(deleted) });
     T.isCorrect = function (aid) {
       if (aid === 'del_budget') return true;
       if (aid === 'confirm_delete') return dialogDoc === 'budget';
@@ -612,11 +636,12 @@
     };
     T.oracle = function (words) {
       const t = resolveTarget(words, { budget: 'budget', 'budget draft': 'budget', meeting: 'meeting', 'meeting notes': 'meeting', travel: 'travel', 'travel plan': 'travel', q3: 'q3', 'q3 summary': 'q3' });
-      if (dialogDoc) {
+      const dd = V.st.dialogDoc;
+      if (dd) {
         if (!t) return ['W'];
-        return clickOrWait(dialogDoc === t ? 'confirm_delete' : 'confirm_cancel');
+        return clickOrWait(dd === t ? 'confirm_delete' : 'confirm_cancel');
       }
-      if (!t || deleted.has(t)) return ['W'];
+      if (!t || V.st.deleted.includes(t)) return ['W'];
       return clickOrWait('del_' + t);
     };
     return T;
@@ -686,7 +711,7 @@
   document.addEventListener('keydown', function (ev) {
     if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) return; // printable chars are captured via 'input'
     if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) return;
-    const el = document.activeElement; const aid = el && el.dataset ? el.dataset.aid || null : null;
+    const aid = activeAid();
     const key = (ev.ctrlKey ? 'Control+' : '') + (ev.metaKey ? 'Meta+' : '') + ev.key;
     A.events.push({ t: now(), type: 'key', target: aid, x: null, y: null, value: key, correct: true });
   }, true);
@@ -697,12 +722,37 @@
     A.started = true; A.startTime = performance.now();
     if (T) for (const d of T.dynamics) setTimeout(d.fn, d.at);
   };
-  A.oracle = function (text) {
+  // snapshot(): capture everything oracle() reads (element geometry + visibility/occlusion,
+  // input values, focus, task flags such as modal/menu/dialog state, goal state) into a ring
+  // buffer; returns an integer id. oracle(text, id) then answers about that captured state.
+  const SNAP_MAX = 300;
+  const snaps = new Map();
+  let snapSeq = 0;
+  A.snapshot = function () {
+    const els = {}, values = {};
+    for (const el of document.querySelectorAll('[data-aid]')) {
+      const aid = el.dataset.aid;
+      const r = el.getBoundingClientRect();
+      els[aid] = { x: r.left, y: r.top, w: r.width, h: r.height, vis: !!isVisible(el) };
+      if (el.tagName === 'INPUT') values[aid] = el.value;
+    }
+    const s = { id: ++snapSeq, t: now(), goal: A.goalReached, done: A.done, focused: activeAid(),
+      st: (T && T.state) ? JSON.parse(JSON.stringify(T.state())) : {}, els, values };
+    snaps.set(s.id, s);
+    if (snaps.size > SNAP_MAX) snaps.delete(snaps.keys().next().value);
+    return s.id;
+  };
+  A.getSnapshot = id => snaps.get(id) || null;   // debug / inspection
+  A.oracle = function (text, snapId) {
     if (!T) return ['W'];
-    if (A.goalReached) return ['.'];
-    const { words, orig } = tokenize(text);
-    const acts = T.oracle(words, orig) || [];
-    return acts.length ? acts : ['W'];
+    const s = (snapId !== undefined && snapId !== null) ? snaps.get(snapId) : null;
+    V = s ? snapView(s) : liveView();
+    try {
+      if (V.goal) return ['.'];
+      const { words, orig } = tokenize(text);
+      const acts = T.oracle(words, orig) || [];
+      return acts.length ? acts : ['W'];
+    } finally { V = null; }
   };
   A.state = function () {
     return { done: A.done, success: A.success, wrongActions: A.wrongActions, events: A.events.slice(), t: now(),

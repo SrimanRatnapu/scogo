@@ -297,6 +297,61 @@ async def main(shots_dir: str) -> None:
             lay.append(await page.evaluate("arena.layout()"))
         check(lay[0] == lay[1] and lay[0] != lay[2], "seed determinism")
 
+        # --- snapshots: oracle(text, snapId) answers about the captured frame, not the live DOM ---
+        for tid, key in STALE.items():
+            utt = TASKS_BY_ID[tid].utterance
+            for seed in SEEDS:
+                tag = f"snapshot {tid}/seed{seed}"
+                await load(page, tid, seed)
+                at = (await page.evaluate("arena.schedule"))[key]
+                await page.wait_for_function(f"arena.state().t >= {at - 120}", polling=10)
+                sid, pre = await page.evaluate("t => { const id = arena.snapshot(); return [id, arena.oracle(t)]; }", utt)
+                check(pre[0].startswith("C "), f"{tag}: pre-change live oracle {pre}")
+                await page.wait_for_function(f"arena.state().t >= {at + 450}", polling=10)
+                from_snap = await page.evaluate("([t, id]) => arena.oracle(t, id)", [utt, sid])
+                live = await page.evaluate("t => arena.oracle(t)", utt)
+                check(from_snap == pre, f"{tag}: snapshot answer {from_snap} != pre-change {pre}")
+                check(live != pre, f"{tag}: live answer did not change after dynamic ({live})")
+                same = await page.evaluate("t => { const id = arena.snapshot(); return [arena.oracle(t, id), arena.oracle(t)]; }", utt)
+                check(same[0] == same[1], f"{tag}: unchanged state snapshot {same[0]} != live {same[1]}")
+                fb = await page.evaluate("t => [arena.oracle(t, 987654), arena.oracle(t, null), arena.oracle(t)]", utt)
+                check(fb[0] == fb[2] and fb[1] == fb[2], f"{tag}: unknown id fallback {fb}")
+        # no-dynamics equality for every task at t~0 (with partial + full transcripts)
+        for task in TASKS:
+            await load(page, task.id, 1)
+            for text in (task.utterance, " ".join(task.utterance.split()[:2])):
+                r = await page.evaluate("t => { const id = arena.snapshot(); return [arena.oracle(t, id), arena.oracle(t)]; }", text)
+                check(r[0] == r[1], f"snapshot==live {task.id} {text!r}: {r}")
+        # non-geometric state: input value/focus, menu open flag, goal
+        utt = TASKS_BY_ID["form_fill"].utterance
+        await load(page, "form_fill", 0)
+        sid = await page.evaluate("arena.snapshot()")
+        c = await aid_center(page, "name")
+        await page.mouse.click(*c)
+        await page.keyboard.type("Alice")
+        r = await page.evaluate("([t, id]) => [arena.oracle(t, id), arena.oracle(t)]", [utt, sid])
+        check(len(r[0]) == 3 and r[0][1] == "T Alice" and len(r[1]) == 1, f"snapshot form state: {r}")
+        st = await drive(page, utt)
+        r = await page.evaluate("([t, id]) => [arena.oracle(t, id), arena.oracle(t)]", [utt, sid])
+        check(st["success"] and r[0] != ["."] and r[1] == ["."], f"snapshot goal state: {r}")
+        utt = TASKS_BY_ID["menu"].utterance
+        await load(page, "menu", 0)
+        sid = await page.evaluate("arena.snapshot()")
+        await page.mouse.click(*(await aid_center(page, "menu_file")))
+        r = await page.evaluate("([t, id]) => [arena.oracle(t, id), arena.oracle(t)]", [utt, sid])
+        check(await first_click_aid(page, r[1]) == "file_export" and r[0] != r[1], f"snapshot menu state: {r}")
+        await load(page, "modal_interrupt", 0)
+        # ring buffer eviction + cost
+        perf = await page.evaluate("""() => {
+            const first = arena.snapshot(); const t0 = performance.now();
+            for (let i = 0; i < 300; i++) arena.snapshot();
+            const ms = (performance.now() - t0) / 300;
+            return [arena.getSnapshot(first) === null, arena.getSnapshot(first + 1) !== null, ms];
+        }""")
+        check(perf[0] and perf[1], f"snapshot ring buffer eviction: {perf}")
+        print(f"  snapshot cost: {perf[2]:.3f} ms avg")
+        check(perf[2] < 2.0, f"snapshot too slow: {perf[2]:.3f} ms")
+
         check(not errors, f"page errors: {errors}")
         await browser.close()
 

@@ -45,7 +45,8 @@ CONFIGS: dict[str, dict[str, Any]] = {
 
 def make_backend(args: argparse.Namespace, env: BrowserEnv, persistent: bool, seed: int):
     if args.backend == "sim":
-        return SimBackend(env.oracle, SimParams(seed=seed), persistent=persistent)
+        return SimBackend(env.oracle, SimParams(seed=seed, ttft_base_ms=args.sim_ttft_ms,
+                                                out_tok_per_s=args.sim_tok_s), persistent=persistent)
     from rtcua.model.gemini import GeminiBackend
     return GeminiBackend(model=args.model, reasoning_effort=args.reasoning_effort, persistent=persistent)
 
@@ -53,6 +54,7 @@ def make_backend(args: argparse.Namespace, env: BrowserEnv, persistent: bool, se
 async def run_one(args: argparse.Namespace, task, seed: int, cname: str) -> dict:
     spec = CONFIGS[cname]
     env = BrowserEnv(arena_url(task.id, seed))
+    env.snapshots = args.backend == "sim"
     await env.start()
     await asyncio.sleep(0.4)                     # let the first screencast frames arrive
     model = make_backend(args, env, spec["persistent"], seed)
@@ -194,6 +196,8 @@ async def main() -> None:
     ap.add_argument("--seeds", type=int, default=3)
     ap.add_argument("--seed0", type=int, default=0)
     ap.add_argument("--endpoint-ms", type=int, default=700)
+    ap.add_argument("--sim-ttft-ms", type=float, default=330.0, help="simulated fixed time-to-first-token")
+    ap.add_argument("--sim-tok-s", type=float, default=180.0, help="simulated output tokens/s")
     ap.add_argument("--baseline-settle", type=float, default=0.5)
     ap.add_argument("--out", default="results")
     ap.add_argument("--pause-between", type=float, default=0.0, help="seconds between runs (API rate limits)")
