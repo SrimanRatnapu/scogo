@@ -83,8 +83,7 @@ class BrowserEnv:
     def _on_frame(self, params: dict) -> None:
         t = now()
         # ack first: lets Chromium start encoding the next frame right away
-        asyncio.get_running_loop().create_task(
-            self._cdp.send("Page.screencastFrameAck", {"sessionId": params["sessionId"]}))
+        asyncio.get_running_loop().create_task(self._ack(params["sessionId"]))
         self.frames_received += 1
         frame = Frame(seq=next(self._seq), t=t, jpeg=base64.b64decode(params["data"]),
                       width=self.width, height=self.height)
@@ -98,6 +97,12 @@ class BrowserEnv:
             if q.full():
                 q.get_nowait()          # drop the stale one; newest wins
             q.put_nowait(frame)
+
+    async def _ack(self, session_id: int) -> None:
+        try:
+            await self._cdp.send("Page.screencastFrameAck", {"sessionId": session_id})
+        except Exception:
+            pass                        # page closing; nothing left to acknowledge
 
     async def frames(self) -> AsyncIterator[Frame]:
         q: asyncio.Queue = asyncio.Queue(maxsize=1)

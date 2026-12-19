@@ -50,7 +50,8 @@ def captions(row: dict) -> list[tuple[float, str]]:
             elif o == "dropped_stale_intent":
                 out.append((t, f"x  user corrected - dropped {raw}"))
     if row.get("success") and row.get("complete_ms") is not None:
-        out.append((row["speech_end_s"] + row["complete_ms"] / 1000,
+        last = max((t for t, c in out if c.startswith("*")), default=0.0)
+        out.append((max(row["speech_end_s"] + row["complete_ms"] / 1000, last + 0.001),
                     f"OK task complete  {row['complete_ms']:.0f} ms after speech end"))
     elif not row.get("success"):
         out.append((row["speech_end_s"] + 8, "FAILED"))

@@ -148,9 +148,19 @@ Per task, median ms from end of speech to task complete:
    and "saw" UI changes that had not reached the frame yet (~22 ms screencast latency). That produced a confidently
    wrong retarget. Fixed by snapshotting ground truth per frame (`arena.snapshot()`).
 
-Slower model (simulated TTFT ≈ 900 ms + prefill, dynamic tasks × 10 seeds): see
-[`results/slow_model/`](results/slow_model/). With longer generation, more UI changes land mid-flight, so this is
-where the anchor matters most.
+### When the model is slower, the anchor decides correctness
+Simulated TTFT ≈ 900 ms + prefill (closer to real vision requests), the four tasks whose UI changes mid-flight,
+10 seeds each ([report](results/report-slow-model.html)):
+
+| configuration | success | runs with a wrong click | task complete p50 | stale clicks dropped / retargeted |
+|---|---|---|---|---|
+| sequential baseline | 38/40 | 2 | 4,462 ms | – |
+| **streaming** | **40/40** | **0** | **1,720 ms** | 21 / 9 |
+| streaming without visual anchor | 30/40 | 10 | 1,832 ms | – |
+
+Without the anchor, `shuffle_grid` fails **10/10**: the click lands on whichever tile now occupies the old spot.
+The one place the anchor costs time is `moving_target` (1,676 vs 1,146 ms). It refuses to click while the
+button is mid-slide, where a missed click on empty space would have been harmless.
 
 ### Per-frame and per-action costs (measured, 1 CPU core)
 

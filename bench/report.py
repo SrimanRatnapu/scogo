@@ -68,6 +68,7 @@ def main() -> None:
     ap.add_argument("files", nargs="+")
     ap.add_argument("-o", "--out", default="results/report.html")
     ap.add_argument("--title", default=None)
+    ap.add_argument("--sim-ttft-ms", type=float, default=330.0, help="the simulated TTFT the runs used (for the caption)")
     args = ap.parse_args()
     rows = []
     for f in args.files:
@@ -77,7 +78,7 @@ def main() -> None:
     sched = asyncio.run(schedules(pairs))
     data = {"rows": [slim(r) for r in rows], "schedules": sched, "speech": speech_words(),
             "backend": backend, "tasks": [t.id for t in TASKS if any(r["task"] == t.id for r in rows)],
-            "configs": list(dict.fromkeys(r["config"] for r in rows))}
+            "configs": list(dict.fromkeys(r["config"] for r in rows)), "sim_ttft": args.sim_ttft_ms}
     title = args.title or ("Streaming vs. sequential computer-use agent — " +
                            ("simulated model" if backend == "sim" else backend))
     html = TEMPLATE.replace("__DATA__", json.dumps(data)).replace("__TITLE__", title)
@@ -161,7 +162,7 @@ const LABEL = {"baseline":"sequential baseline","streaming":"streaming (all tech
 
 $("#badge").textContent = D.backend === "sim" ? "SIMULATED model latency" : "real model: " + D.backend;
 $("#lede").textContent = (D.backend === "sim"
-  ? "Model calls are simulated: perfect grounding, latency from fixed parameters (TTFT ≈ 330 ms + prefill, 180 tok/s). Screen, speech timing, actions and scoring are real. Use these numbers for the architecture's shape, not for absolute model latency."
+  ? "Model calls are simulated: perfect grounding, latency from fixed parameters (TTFT ≈ " + D.sim_ttft + " ms + prefill, 180 tok/s). Screen, speech timing, actions and scoring are real. Use these numbers for the architecture's shape, not for absolute model latency."
   : "Real model calls; screen, actions and scoring are real; speech is a scripted streaming-STT stream.") +
   " " + rows.length + " runs over " + D.tasks.length + " tasks.";
 
