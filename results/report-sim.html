@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Streaming vs. sequential computer-use agent — simulated model</title>
+<meta name="claude:search" content="Benchmark report comparing a streaming real-time computer-use agent against the traditional screenshot-then-act loop. Shows headline latency tiles, a per-task dumbbell chart, leave-one-out ablation bars and interactive per-run timelines of speech, model requests and actions. Also known as a latency benchmark, ablation study or agent evaluation dashboard.">
 <style>
 .viz-root{color-scheme:light;--surface-1:#ffffff;--page:#f9f9f9;--text-primary:#191919;--text-secondary:#666666;
  --grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--series-1:#257de0;--series-2:#f47230;--neutral:#9c9c9c;--good:#006c10;--crit:#dc3c3d}
 @media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-1:#191919;--page:#0b0b0b;
  --text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);--series-1:#338ced;--series-2:#e76624;--neutral:#6b6b6b;--good:#53c556;--crit:#eb6263}}
+:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-1:#191919;--page:#0b0b0b;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;--border:rgba(255,255,255,.10);--series-1:#338ced;--series-2:#e76624;--neutral:#6b6b6b;--good:#53c556;--crit:#eb6263}
 *{box-sizing:border-box}
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
 .viz-root{background:var(--page);color:var(--text-primary);min-height:100vh;padding:28px clamp(16px,4vw,48px) 60px}
@@ -223,5 +225,6 @@ function drawAll(){ drawDumb(); drawAbl(); drawTL(); }
 selTask.value = D.tasks.includes("layout_shift") ? "layout_shift" : D.tasks[0];
 addEventListener("resize", drawAll);
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawAll);
+new MutationObserver(drawAll).observe(document.documentElement, {attributes: true, attributeFilter: ["data-theme"]});
 drawAll();
 </script></body></html>
