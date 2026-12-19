@@ -142,6 +142,8 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     ap.add_argument("--timeout", type=float, default=0.0, help="stop after this many seconds (0 = never)")
     ap.add_argument("--out", default="runs", help="directory for the timeline JSON")
     ap.add_argument("--quiet", action="store_true", help="do not print the live log")
+    ap.add_argument("--ignore", action="append", default=[], metavar="x0,y0,x1,y1",
+                    help="screen region whose changes never wake the agent (e.g. this terminal); repeatable")
     args = ap.parse_args(argv)
     if args.sim and args.screen != "browser":
         ap.error("--sim needs --screen browser (the simulated model reads the arena page's ground truth)")
@@ -215,7 +217,8 @@ async def run(args: argparse.Namespace) -> int:
     speech = SpeechTap(inner)
 
     model = make_model(args, env)
-    agent = StreamingAgent(env, model, speech, AgentConfig())
+    ignore = tuple(tuple(int(v) for v in r.split(",")) for r in args.ignore)
+    agent = StreamingAgent(env, model, speech, AgentConfig(ignore_regions=ignore))
     speech.agent = agent
     say(f"screen: {args.screen} {env.width}x{env.height}"
         + (f" ({env.input.name} input, {env.scale:g}x)" if args.screen == "desktop" else "")

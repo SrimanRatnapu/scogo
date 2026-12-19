@@ -71,6 +71,7 @@ def xvfb_display():
             time.sleep(0.05)
         chrome = subprocess.Popen(
             [CHROMIUM, "--no-sandbox", "--test-type", "--no-first-run", "--disable-gpu", f"--user-data-dir={tmp}/ud",
+             "--disable-background-networking", "--disable-component-update",
              "--window-position=0,0", "--window-size=1280,800", f"--app=file://{page}"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         yield disp
@@ -92,7 +93,7 @@ def xvfb_display():
 def _center_rgb(frame, size: int = 40) -> np.ndarray:
     import cv2
     img = cv2.imdecode(np.frombuffer(frame.jpeg, np.uint8), cv2.IMREAD_COLOR)
-    h, w = img.shape[:2]
+    h = img.shape[0]
     # sample a strip left of the button: pure page background
     return img[h // 2 - size // 2:h // 2 + size // 2, 100:100 + size].reshape(-1, 3).mean(0)[::-1]  # -> RGB
 
@@ -335,7 +336,7 @@ def test_live_cli_sim_clicks_submit(tmp_path):
             [sys.executable, "-m", "rtcua.live", "--screen", "browser", "--sim", "--speech", "script",
              "--say", "Click the submit button", "--task", "click_static", "--exit-when-done",
              "--timeout", "20", "--out", str(tmp_path)],
-            cwd=ROOT, capture_output=True, text=True, timeout=60)
+            cwd=ROOT, capture_output=True, text=True, timeout=60, check=False)
     except subprocess.TimeoutExpired:
         pytest.fail("rtcua.live did not exit")
     wall = time.monotonic() - t
@@ -349,6 +350,7 @@ def test_live_cli_sim_clicks_submit(tmp_path):
     assert result["arena"]["goalTime"] < 6000
     assert result["done_after_speech_start_ms"] < 6000
     assert "ACT   C " in p.stdout and "-> executed" in p.stdout
-    dumped = json.load(open(result["timeline"]))
+    with open(result["timeline"]) as f:
+        dumped = json.load(f)
     assert any(e["kind"] == "action" and e["outcome"] == "executed" for e in dumped["timeline"])
     assert wall < 30

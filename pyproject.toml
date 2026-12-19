@@ -1,0 +1,9 @@
+[project]
+name = "rtcua"
+version = "0.1.0"
+description = "A real-time computer-use agent: concurrent perception, intent, inference and execution"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

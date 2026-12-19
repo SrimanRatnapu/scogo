@@ -5,3 +5,5 @@ httpx[http2]>=0.27
 playwright>=1.45
 aiohttp>=3.9
 mss>=9
+# live desktop control on macOS / Windows (Linux X11 can use xdotool instead)
+pynput>=1.7

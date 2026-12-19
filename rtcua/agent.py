@@ -59,6 +59,9 @@ class AgentConfig:
     settle_max_ms: float = 700.0
     optimistic_done: bool = True      # trust "." emitted after actions in the same response
     max_requests_per_task: int = 12
+    # screen regions (x0, y0, x1, y1 in screen px) whose changes never count as a
+    # scene change — e.g. the agent's own log window on a live desktop
+    ignore_regions: tuple = ()
 
 
 @dataclass
@@ -96,6 +99,7 @@ class StreamingAgent:
         self._need_infer = False
         self._active = False
         self._done = False
+        self.gave_up = False              # stopped because of the request budget, not because it finished
         self._last_action_t = 0.0
         self._task_requests = 0
         self._gate_changed = asyncio.Event()
@@ -112,7 +116,7 @@ class StreamingAgent:
     async def observe(self) -> None:
         async for frame in self.env.frames():
             self.frames_in += 1
-            frame.thumb = thumbnail(frame.jpeg)
+            frame.thumb = self._masked(thumbnail(frame.jpeg), frame)
             if self._last_thumb is not None:
                 ch = diff(frame.thumb, self._last_thumb, frame.width, frame.height)
                 if ch.score == 0.0:
@@ -126,6 +130,15 @@ class StreamingAgent:
                 if ch.score >= self.cfg.scene_threshold:
                     self.wake.fire("scene")
 
+    def _masked(self, thumb: np.ndarray, frame: Frame) -> np.ndarray:
+        if not self.cfg.ignore_regions:
+            return thumb
+        th, tw = thumb.shape
+        for x0, y0, x1, y1 in self.cfg.ignore_regions:
+            thumb[int(y0 / frame.height * th):int(np.ceil(y1 / frame.height * th)),
+                  int(x0 / frame.width * tw):int(np.ceil(x1 / frame.width * tw))] = 0
+        return thumb
+
     # ---------------------------------------------------------------- listen
     async def listen(self) -> None:
         async for ev in self.speech.events():
@@ -138,6 +151,7 @@ class StreamingAgent:
             req = self._req
             if kind == "new_utterance":
                 self._active, self._done, self._task_requests = True, False, 0
+                self.gave_up = False
                 self._cancel_inflight("new_utterance")
                 self._need_infer = True
             elif kind in ("correction", "revised"):
@@ -176,6 +190,7 @@ class StreamingAgent:
                 continue
             if self._task_requests >= self.cfg.max_requests_per_task:
                 self.log("give_up")
+                self.gave_up = True
                 self._done = True
                 continue
             if self._last_action_t and now() - self._last_action_t < self.cfg.settle_max_ms / 1000:
