@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, height=800">
+<title>Northwind Workspace</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 1280px; height: 800px; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Inter, "Noto Sans", "DejaVu Sans", Arial, sans-serif;
+    color: #1f2328; background: #eef1f5; -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  input { user-select: text; }
+  #app { display: flex; flex-direction: column; width: 1280px; height: 800px; }
+
+  /* title bar */
+  #titlebar {
+    height: 44px; flex: 0 0 44px; background: #24292f; color: #fff;
+    display: flex; align-items: center; padding: 0 18px; gap: 12px; font-size: 16px;
+  }
+  #titlebar .logo { width: 22px; height: 22px; border-radius: 5px; background: linear-gradient(135deg, #4c8bf5, #2f5fd0); }
+  #titlebar .appname { font-weight: 600; letter-spacing: .2px; }
+  #titlebar .sep { color: #6e7781; }
+  #titlebar .crumb { color: #c9d1d9; }
+  #titlebar .user { margin-left: auto; display: flex; align-items: center; gap: 10px; color: #c9d1d9; font-size: 14px; }
+  #titlebar .avatar { width: 28px; height: 28px; border-radius: 50%; background: #8250df; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
+
+  #body { flex: 1; display: flex; min-height: 0; }
+
+  /* sidebar (decorative, not interactive) */
+  #sidebar { width: 210px; flex: 0 0 210px; background: #f6f8fa; border-right: 1px solid #d0d7de; padding: 18px 0; }
+  #sidebar .section { padding: 6px 22px 8px; font-size: 12px; font-weight: 600; color: #6e7781; text-transform: uppercase; letter-spacing: .6px; }
+  #sidebar .nav { padding: 10px 22px; font-size: 15px; color: #57606a; border-left: 3px solid transparent; }
+  #sidebar .nav.active { background: #dde5ee; color: #1f2328; font-weight: 600; border-left-color: #0969da; }
+
+  #main { flex: 1; position: relative; overflow: hidden; background: #eef1f5; }
+  #banner {
+    height: 0; overflow: hidden; background: #fff4d6; border-bottom: 0 solid #e3b341;
+    transition: height 140ms ease-out; display: flex; align-items: center;
+  }
+  #banner .inner { display: flex; align-items: center; gap: 14px; padding: 0 32px; font-size: 16px; color: #5c4200; white-space: nowrap; }
+  #banner .icon { width: 28px; height: 28px; border-radius: 50%; background: #d4a72c; color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: 0 0 28px; }
+  #content { position: relative; padding: 24px 36px; }
+
+  #statusbar {
+    height: 30px; flex: 0 0 30px; background: #f6f8fa; border-top: 1px solid #d0d7de;
+    font-size: 13px; padding: 0 16px; display: flex; align-items: center; color: #57606a; gap: 18px;
+  }
+  #statusbar .right { margin-left: auto; color: #8c959f; }
+
+  /* generic widgets */
+  .card { background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 22px 26px; box-shadow: 0 1px 3px rgba(31,35,40,.06); }
+  .card h1 { margin: 0 0 4px; font-size: 22px; font-weight: 650; }
+  .card .sub { margin: 0 0 18px; color: #57606a; font-size: 15px; }
+  .kv { display: grid; grid-template-columns: 150px 1fr; row-gap: 10px; font-size: 15px; margin-bottom: 18px; }
+  .kv .k { color: #57606a; }
+  table.tbl { border-collapse: collapse; width: 100%; font-size: 15px; margin-bottom: 8px; }
+  table.tbl th { text-align: left; color: #57606a; font-weight: 600; font-size: 13px; text-transform: uppercase; letter-spacing: .4px; padding: 8px 10px; border-bottom: 1px solid #d0d7de; }
+  table.tbl td { padding: 10px 10px; border-bottom: 1px solid #eaeef2; }
+  table.tbl td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .actions { display: flex; align-items: center; padding-top: 18px; border-top: 1px solid #eaeef2; margin-top: 10px; }
+
+  .btn {
+    font: inherit; font-size: 18px; font-weight: 500; min-width: 112px; height: 44px; padding: 0 22px;
+    border-radius: 7px; border: 1px solid #b8c1cb; background: #f6f8fa; color: #1f2328; cursor: pointer;
+    outline: none; white-space: nowrap;
+  }
+  .btn.primary { background: #1f883d; border-color: #1a7f37; color: #fff; font-weight: 600; }
+  .btn.blue { background: #0969da; border-color: #0860c4; color: #fff; font-weight: 600; }
+  .btn.danger { background: #cf222e; border-color: #b31d28; color: #fff; font-weight: 600; }
+  .btn.danger-outline { background: #fff; border-color: #cf222e; color: #b31d28; min-width: 96px; height: 38px; font-size: 16px; padding: 0 16px; }
+  .btn:active { filter: brightness(.95); }
+
+  .field { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; }
+  .field label { width: 90px; font-size: 17px; color: #31373d; font-weight: 500; }
+  .field input {
+    font: inherit; font-size: 18px; width: 380px; height: 44px; padding: 0 12px; border: 1px solid #b8c1cb;
+    border-radius: 7px; background: #fff; color: #1f2328; outline: none;
+  }
+  .field input:focus { border-color: #0969da; box-shadow: 0 0 0 3px rgba(9,105,218,.25); }
+  .field input::placeholder { color: #8c959f; }
+
+  /* overlay / dialogs */
+  .overlay { position: fixed; inset: 0; background: rgba(15,20,25,.48); display: none; z-index: 100; }
+  .overlay.show { display: block; }
+  .dialog {
+    position: absolute; width: 480px; background: #fff; border-radius: 12px; padding: 26px 28px 22px;
+    box-shadow: 0 12px 40px rgba(0,0,0,.30);
+  }
+  .dialog h2 { margin: 0 0 10px; font-size: 22px; }
+  .dialog p { margin: 0 0 22px; font-size: 16px; color: #424a53; line-height: 1.45; }
+  .dialog .row { display: flex; justify-content: flex-end; gap: 14px; }
+
+  /* menu */
+  .menubar { display: flex; gap: 4px; padding: 4px; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 8px; position: relative; }
+  .menubtn { font: inherit; font-size: 17px; min-width: 92px; height: 40px; padding: 0 16px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #1f2328; cursor: pointer; outline: none; }
+  .menubtn.open { background: #dde5ee; border-color: #b8c1cb; }
+  .dropdown { position: absolute; top: 48px; min-width: 220px; background: #fff; border: 1px solid #b8c1cb; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 6px; display: none; z-index: 20; }
+  .dropdown.show { display: block; }
+  .mitem { display: flex; width: 100%; font: inherit; font-size: 17px; height: 42px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: #1f2328; text-align: left; align-items: center; cursor: pointer; outline: none; }
+  .mitem .sc { margin-left: auto; color: #8c959f; font-size: 14px; }
+  .doc { padding: 22px 8px 4px; font-size: 16px; line-height: 1.6; color: #31373d; }
+  .doc h2 { font-size: 21px; margin: 0 0 10px; color: #1f2328; }
+
+  /* colors task */
+  .swatch { width: 190px; height: 92px; border-radius: 10px; border: 0; color: #fff; font: inherit; font-size: 24px; font-weight: 700; cursor: pointer; outline: none; letter-spacing: .3px; }
+  .swatch.red { background: #cf222e; }
+  .swatch.green { background: #1a7f37; }
+  .swatch.blue { background: #0969da; }
+
+  /* tiles */
+  .grid { position: relative; }
+  .tile { position: absolute; width: 140px; height: 96px; border-radius: 10px; border: 1px solid #b8c1cb; background: #f6f8fa; font: inherit; font-size: 36px; font-weight: 700; color: #1f2328; cursor: pointer; outline: none; }
+
+  /* meeting */
+  .preview { width: 420px; height: 190px; border-radius: 10px; background: #2d333b; display: flex; align-items: center; justify-content: center; margin-bottom: 18px; }
+  .preview .pa { width: 84px; height: 84px; border-radius: 50%; background: #8250df; color: #fff; font-size: 32px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  .strip { position: relative; height: 64px; background: #f6f8fa; border: 1px solid #d0d7de; border-radius: 10px; margin-bottom: 16px; }
+  .strip .btn { position: absolute; top: 9px; transition: left 300ms ease-in-out; }
+
+  .skeleton { height: 16px; border-radius: 4px; background: #e6eaef; margin: 12px 0; }
+  .kpis { display: flex; gap: 16px; margin-bottom: 18px; }
+  .kpi { flex: 1; border: 1px solid #d0d7de; border-radius: 8px; padding: 14px 16px; }
+  .kpi .l { font-size: 13px; color: #57606a; text-transform: uppercase; letter-spacing: .4px; }
+  .kpi .v { font-size: 26px; font-weight: 700; margin-top: 4px; }
+  .muted { color: #57606a; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="titlebar">
+    <div class="logo"></div>
+    <span class="appname">Northwind Workspace</span>
+    <span class="sep">/</span>
+    <span class="crumb" id="tasktitle"></span>
+    <div class="user"><span>Jordan Lee</span><div class="avatar">JL</div></div>
+  </header>
+  <div id="body">
+    <aside id="sidebar"></aside>
+    <main id="main">
+      <div id="banner"></div>
+      <div id="content"></div>
+    </main>
+  </div>
+  <footer id="statusbar"><span id="status">Ready</span><span class="right">All changes synced</span></footer>
+</div>
+<div id="overlay" class="overlay"></div>
+
+<script>
+(function () {
+  'use strict';
+  const VW = 1280, VH = 800;
+  const params = new URLSearchParams(location.search);
+  const TASK = params.get('task') || 'click_static';
+  const SEED = parseInt(params.get('seed') || '0', 10) || 0;
+
+  // ---------------- seeded PRNG ----------------
+  function hashStr(s) { let h = 2166136261 >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; }
+  function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  const rnd = mulberry32((hashStr(TASK) ^ Math.imul(SEED + 1, 0x9E3779B1)) >>> 0);
+  const R = {
+    f: () => rnd(),
+    range: (a, b) => a + rnd() * (b - a),
+    int: (a, b) => Math.floor(a + rnd() * (b - a + 1)),
+    pick: (arr) => arr[Math.floor(rnd() * arr.length)],
+    shuffle(arr) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; },
+  };
+
+  // ---------------- DOM helpers ----------------
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  function h(tag, attrs, ...children) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'style') e.style.cssText = v;
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat()) { if (c === null || c === undefined || c === false) continue; e.append(c instanceof Node ? c : document.createTextNode(String(c))); }
+    return e;
+  }
+  function btn(aid, label, cls, extra) { return h('button', Object.assign({ type: 'button', class: 'btn ' + (cls || ''), 'data-aid': aid }, extra || {}), label); }
+  const content = $('#content'), overlay = $('#overlay'), banner = $('#banner');
+  function setStatus(s) { $('#status').textContent = s; }
+  function byAid(aid) { return document.querySelector('[data-aid="' + aid + '"]'); }
+
+  // ---------------- arena object ----------------
+  const A = window.arena = {
+    task: TASK, seed: SEED, started: false, startTime: null, events: [],
+    done: false, success: null, wrongActions: 0,
+    goalReached: false, goalTime: null,      // extras: goal reached regardless of wrong actions; ms since start
+    schedule: {},                             // extras: seeded timings of the dynamics (ms after start)
+    title: '',
+  };
+  function now() { return A.started ? Math.round((performance.now() - A.startTime) * 10) / 10 : null; }
+  function reachGoal(msg) {
+    if (A.goalReached) return;
+    A.goalReached = true; A.goalTime = now(); A.done = true; A.success = A.wrongActions === 0;
+    if (msg) setStatus(msg);
+  }
+
+  // ---------------- transcript parsing helpers ----------------
+  const CUES = new Set(['no', 'wait', 'actually', 'sorry', 'nope', 'scratch', 'hold']);
+  const NEG = new Set(['not', "don't", 'dont', 'never']);
+  function tokenize(text) {
+    const orig = String(text || '').replace(/[^A-Za-z0-9'@.\s-]/g, ' ').split(/\s+/)
+      .map(s => s.replace(/^[.'-]+|[.'-]+$/g, '')).filter(Boolean);
+    return { orig, words: orig.map(s => s.toLowerCase()) };
+  }
+  // vocab: {phrase: key}. Returns {key, start, end} of the latest non-negated mention, or null.
+  function findLast(words, vocab, from) {
+    const phrases = Object.keys(vocab).map(p => ({ p: p.split(' '), key: vocab[p] }));
+    let best = null;
+    for (let i = from || 0; i < words.length; i++) {
+      for (const { p, key } of phrases) {
+        let ok = true;
+        for (let j = 0; j < p.length; j++) if (words[i + j] !== p[j]) { ok = false; break; }
+        if (!ok) continue;
+        if (NEG.has(words[i - 1]) || NEG.has(words[i - 2])) continue;
+        if (!best || i > best.start || (i === best.start && p.length > best.end - best.start)) best = { key, start: i, end: i + p.length };
+      }
+    }
+    return best;
+  }
+  // Latest target mention; null if none yet, or if a correction cue follows it (correction still in flight).
+  function resolveTarget(words, vocab, from) {
+    const m = findLast(words, vocab, from);
+    if (!m) return null;
+    for (let i = m.end; i < words.length; i++) if (CUES.has(words[i])) return null;
+    return m.key;
+  }
+
+  // ---------------- layout / oracle helpers ----------------
+  function roleOf(el) {
+    if (el.dataset.role) return el.dataset.role;
+    if (el.tagName === 'INPUT') return 'textbox';
+    return 'button';
+  }
+  function labelOf(el) {
+    return (el.getAttribute('aria-label') || el.innerText || el.value || '').replace(/\s+/g, ' ').trim();
+  }
+  function isVisible(el) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return null;
+    const cs = getComputedStyle(el);
+    if (cs.visibility === 'hidden' || cs.display === 'none' || parseFloat(cs.opacity) === 0) return null;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    if (cx < 0 || cy < 0 || cx >= VW || cy >= VH) return null;
+    const hit = document.elementFromPoint(cx, cy);
+    if (!hit || !(hit === el || el.contains(hit))) return null;
+    return r;
+  }
+  A.layout = function () {
+    const out = [];
+    for (const el of document.querySelectorAll('[data-aid]')) {
+      const r = isVisible(el);
+      if (!r) continue;
+      out.push({ aid: el.dataset.aid, label: labelOf(el), role: roleOf(el), x: r.left, y: r.top, w: r.width, h: r.height });
+    }
+    return out;
+  };
+  function C(aid) {
+    const el = byAid(aid);
+    if (!el) return null;
+    const r = isVisible(el);
+    if (!r) return null;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    return 'C ' + Math.round(cx / VW * 1000) + ' ' + Math.round(cy / VH * 1000);
+  }
+  function clickOrWait(aid) { const c = aid && C(aid); return c ? [c] : ['W']; }
+
+  // ---------------- page chrome ----------------
+  const NAV = ['Home', 'Expenses', 'Documents', 'Contacts', 'Meetings', 'Reports', 'Settings'];
+  function chrome(title, active) {
+    A.title = title;
+    $('#tasktitle').textContent = title;
+    document.title = title + ' - Northwind Workspace';
+    const sb = $('#sidebar');
+    sb.append(h('div', { class: 'section' }, 'Workspace'));
+    for (const n of NAV) sb.append(h('div', { class: 'nav' + (n === active ? ' active' : '') }, n));
+  }
+
+  // =====================================================================
+  // Tasks. Each: {title, nav, setup(), isCorrect(aid), onClick(aid, el), dynamics: [{at, fn}], oracle(words, orig)}
+  // =====================================================================
+  const TASKS = {};
+
+  // ---- 1 & 2: toolbar (click_static, layout_shift) ----
+  function toolbarTask(withShift) {
+    const T = { title: 'Expense report', nav: 'Expenses', dynamics: [] };
+    T.setup = function () {
+      const order = R.shuffle(['submit', 'cancel', 'help']);
+      const topPad = R.int(0, 80), gap = R.int(12, 44), width = R.int(720, 900);
+      const align = R.pick(['flex-start', 'center', 'flex-end']);
+      const LABEL = { submit: 'Submit', cancel: 'Cancel', help: 'Help' };
+      const bar = h('div', { class: 'actions', style: `justify-content:${align};gap:${gap}px` },
+        order.map(k => btn(k, LABEL[k], k === 'submit' ? 'primary' : '')));
+      const rows = [['Hotel - 2 nights', 'Lodging', '$412.00'], ['Flight SFO to SEA', 'Travel', '$286.40'], ['Client dinner', 'Meals', '$138.10']];
+      content.append(h('div', { style: `padding-top:${topPad}px` },
+        h('div', { class: 'card', style: `width:${width}px` },
+          h('h1', {}, 'Expense report #4821'),
+          h('p', { class: 'sub' }, 'Review the items below before sending the report to your manager.'),
+          h('div', { class: 'kv' }, h('div', { class: 'k' }, 'Employee'), h('div', {}, 'Jordan Lee'),
+            h('div', { class: 'k' }, 'Period'), h('div', {}, 'November 2026'),
+            h('div', { class: 'k' }, 'Approver'), h('div', {}, 'Priya Raman')),
+          h('table', { class: 'tbl' }, h('tr', {}, h('th', {}, 'Item'), h('th', {}, 'Category'), h('th', { style: 'text-align:right' }, 'Amount')),
+            rows.map(r => h('tr', {}, h('td', {}, r[0]), h('td', {}, r[1]), h('td', { class: 'num' }, r[2]))),
+            h('tr', {}, h('td', { style: 'font-weight:600' }, 'Total'), h('td', {}, ''), h('td', { class: 'num', style: 'font-weight:600' }, '$836.50'))),
+          bar)));
+      if (withShift) {
+        const at = Math.round(R.range(1500, 2600)), px = R.int(80, 120);
+        A.schedule = { banner_at: at, banner_duration: 140, shift_px: px };
+        banner.append(h('div', { class: 'inner' }, h('div', { class: 'icon' }, '!'),
+          h('div', {}, h('b', {}, 'Scheduled maintenance: '), 'the workspace will be read-only tonight from 11:00 PM to 1:00 AM.')));
+        T.dynamics.push({ at, fn: () => { banner.style.borderBottomWidth = '0px'; banner.style.height = px + 'px'; } });
+      }
+    };
+    T.isCorrect = aid => aid === 'submit';
+    T.onClick = function (aid) {
+      if (aid === 'submit') reachGoal('Expense report #4821 submitted for approval');
+      else if (aid === 'cancel') setStatus('Cancelled - report not submitted');
+      else if (aid === 'help') setStatus('Help: expense reports are reviewed within 3 business days');
+    };
+    T.oracle = words => clickOrWait(resolveTarget(words, { submit: 'submit', cancel: 'cancel', help: 'help' }));
+    return T;
+  }
+  TASKS.click_static = toolbarTask(false);
+  TASKS.layout_shift = toolbarTask(true);
+
+  // ---- 3: modal_interrupt ----
+  TASKS.modal_interrupt = (function () {
+    const T = { title: 'Document settings', nav: 'Documents', dynamics: [] };
+    let modalOpen = false;
+    T.setup = function () {
+      const order = R.shuffle(['save', 'cancel', 'share']);
+      const LABEL = { save: 'Save', cancel: 'Cancel', share: 'Share' };
+      const topPad = R.int(0, 120), gap = R.int(12, 40);
+      const align = R.pick(['flex-start', 'flex-end']);
+      content.append(h('div', { style: `padding-top:${topPad}px` },
+        h('div', { class: 'card', style: 'width:760px' },
+          h('h1', {}, 'Q4 planning.docx'),
+          h('p', { class: 'sub' }, 'Sharing and version settings for this document.'),
+          h('div', { class: 'kv' }, h('div', { class: 'k' }, 'Owner'), h('div', {}, 'Jordan Lee'),
+            h('div', { class: 'k' }, 'Visibility'), h('div', {}, 'Team members only'),
+            h('div', { class: 'k' }, 'Versions kept'), h('div', {}, 'Last 30 versions'),
+            h('div', { class: 'k' }, 'Last edited'), h('div', {}, 'Today, 9:42 AM')),
+          h('div', { class: 'actions', style: `justify-content:${align};gap:${gap}px` },
+            order.map(k => btn(k, LABEL[k], k === 'save' ? 'primary' : ''))))));
+      const dx = R.int(-140, 140), dy = R.int(-90, 60);
+      const dlg = h('div', { class: 'dialog', style: `left:${(VW - 480) / 2 + dx}px;top:${(VH - 240) / 2 + dy}px` },
+        h('h2', {}, 'We use cookies'),
+        h('p', {}, 'We use cookies to keep you signed in and to understand how the workspace is used. You can change this later in Settings.'),
+        h('div', { class: 'row' }, btn('modal_close', 'Close'), btn('modal_accept', 'Accept', 'blue')));
+      overlay.append(dlg);
+      const at = Math.round(R.range(900, 1800));
+      A.schedule = { modal_at: at };
+      T.dynamics.push({ at, fn: () => { modalOpen = true; overlay.classList.add('show'); } });
+    };
+    T.isCorrect = aid => ['save', 'modal_accept', 'modal_close'].includes(aid);
+    T.onClick = function (aid) {
+      if (aid === 'modal_accept' || aid === 'modal_close') {
+        modalOpen = false; overlay.classList.remove('show');
+        setStatus(aid === 'modal_accept' ? 'Cookie preferences saved' : 'Cookie notice dismissed');
+      } else if (aid === 'save') reachGoal('Document settings saved');
+      else if (aid === 'cancel') setStatus('Changes discarded');
+      else if (aid === 'share') setStatus('Share link copied');
+    };
+    T.oracle = function (words) {
+      const t = resolveTarget(words, { save: 'save', cancel: 'cancel', share: 'share' });
+      if (!t) return ['W'];
+      if (modalOpen) return clickOrWait('modal_accept');
+      return clickOrWait(t);
+    };
+    return T;
+  })();
+
+  // ---- 4: correction ----
+  TASKS.correction = (function () {
+    const T = { title: 'Label color', nav: 'Settings', dynamics: [] };
+    T.setup = function () {
+      const order = R.shuffle(['red', 'green', 'blue']);
+      const gap = R.int(24, 90), topPad = R.int(0, 140), left = R.int(0, 120);
+      const LABEL = { red: 'Red', green: 'Green', blue: 'Blue' };
+      content.append(h('div', { style: `padding-top:${topPad}px;padding-left:${left}px` },
+        h('div', { class: 'card', style: 'display:inline-block' },
+          h('h1', {}, 'Project label color'),
+          h('p', { class: 'sub' }, 'Pick the color used for the "Launch" project across boards and calendars.'),
+          h('div', { style: `display:flex;gap:${gap}px;padding:10px 0 6px` },
+            order.map(k => h('button', { type: 'button', class: 'swatch ' + k, 'data-aid': k }, LABEL[k]))))));
+    };
+    T.isCorrect = aid => aid === 'green';
+    T.onClick = function (aid) {
+      if (aid === 'green') reachGoal('Label color set to Green');
+      else if (aid === 'red' || aid === 'blue') setStatus('Label color set to ' + aid[0].toUpperCase() + aid.slice(1));
+    };
+    T.oracle = words => clickOrWait(resolveTarget(words, { red: 'red', green: 'green', blue: 'blue' }));
+    return T;
+  })();
+
+  // ---- 5: form_fill ----
+  TASKS.form_fill = (function () {
+    const T = { title: 'New contact', nav: 'Contacts', dynamics: [] };
+    const EXPECT = 'alice';
+    T.setup = function () {
+      const order = R.shuffle(['save', 'reset']);
+      const topPad = R.int(0, 120), gap = R.int(12, 40);
+      content.append(h('div', { style: `padding-top:${topPad}px` },
+        h('div', { class: 'card', style: 'width:640px' },
+          h('h1', {}, 'New contact'),
+          h('p', { class: 'sub' }, 'Add a person to your shared address book.'),
+          h('div', { class: 'field' }, h('label', { for: 'f_name' }, 'Name'),
+            h('input', { id: 'f_name', type: 'text', 'data-aid': 'name', 'aria-label': 'Name', placeholder: 'Full name', autocomplete: 'off', spellcheck: 'false' })),
+          h('div', { class: 'field' }, h('label', { for: 'f_email' }, 'Email'),
+            h('input', { id: 'f_email', type: 'text', 'data-aid': 'email', 'aria-label': 'Email', placeholder: 'name@example.com', autocomplete: 'off', spellcheck: 'false' })),
+          h('div', { class: 'actions', style: `gap:${gap}px` }, order.map(k => btn(k, k === 'save' ? 'Save' : 'Reset', k === 'save' ? 'primary' : ''))))));
+    };
+    const nameOk = () => byAid('name').value.trim().toLowerCase() === EXPECT;
+    T.isCorrect = aid => aid === 'name' || (aid === 'save' && nameOk());
+    T.onClick = function (aid) {
+      if (aid === 'save') {
+        if (nameOk()) reachGoal('Contact "' + byAid('name').value.trim() + '" saved');
+        else setStatus('Saved contact with incomplete details');
+      } else if (aid === 'reset') { byAid('name').value = ''; byAid('email').value = ''; setStatus('Form reset'); }
+    };
+    T.oracle = function (words, orig) {
+      const ti = words.findIndex(w => ['type', 'enter', 'write', 'put', 'fill'].includes(w));
+      if (ti < 0) return ['W'];
+      const ii = words.findIndex((w, i) => i > ti && (w === 'in' || w === 'into'));
+      if (ii < 0 || ii === ti + 1) return ['W'];
+      const value = orig.slice(ti + 1, ii).join(' ');
+      const fm = findLast(words, { name: 'name', email: 'email' }, ii);
+      if (!fm) return ['W'];
+      const inp = byAid(fm.key);
+      const acts = [];
+      if (inp.value.trim().toLowerCase() !== value.toLowerCase()) {
+        if (document.activeElement !== inp) { const c = C(fm.key); if (!c) return ['W']; acts.push(c); }
+        if (inp.value !== '') acts.push('K Control+A');
+        acts.push('T ' + value);
+      }
+      if (findLast(words, { save: 'save' }, fm.end)) { const c = C('save'); if (c) acts.push(c); }
+      return acts.length ? acts : ['W'];
+    };
+    return T;
+  })();
+
+  // ---- 6: menu ----
+  TASKS.menu = (function () {
+    const T = { title: 'Editor', nav: 'Documents', dynamics: [] };
+    const MENUS = {
+      file: [['open', 'Open...', 'Ctrl+O'], ['export', 'Export', 'Ctrl+E'], ['close', 'Close', 'Ctrl+W']],
+      edit: [['undo', 'Undo', 'Ctrl+Z'], ['redo', 'Redo', 'Ctrl+Y'], ['find', 'Find', 'Ctrl+F']],
+      view: [['zoom_in', 'Zoom in', 'Ctrl++'], ['zoom_out', 'Zoom out', 'Ctrl+-'], ['full_screen', 'Full screen', 'F11']],
+    };
+    let openMenu = null;
+    function setOpen(m) {
+      openMenu = m;
+      for (const k of Object.keys(MENUS)) {
+        byAid('menu_' + k).classList.toggle('open', k === m);
+        $('#dd_' + k).classList.toggle('show', k === m);
+      }
+    }
+    T.setup = function () {
+      const topPad = R.int(0, 110), left = R.int(0, 200), width = R.int(760, 880);
+      const bar = h('div', { class: 'menubar' });
+      for (const k of Object.keys(MENUS)) {
+        bar.append(h('button', { type: 'button', class: 'menubtn', 'data-aid': 'menu_' + k, 'data-role': 'menu' }, k[0].toUpperCase() + k.slice(1)));
+      }
+      const card = h('div', { class: 'card', style: `width:${width}px;margin-left:${left}px;padding-top:14px` }, bar,
+        h('div', { class: 'doc' }, h('h2', {}, 'Launch plan - draft 3'),
+          h('p', {}, 'The public launch is scheduled for the second week of January. Marketing will publish the announcement post at 9:00 AM Pacific, followed by the product video and partner quotes.'),
+          h('p', {}, 'Open items: finalize pricing page copy, confirm support staffing for launch week, and prepare the FAQ for the sales team. Owners are listed in the tracker.'),
+          h('p', {}, 'Risks: the integration with the billing provider is still in review. If it slips, we keep the waitlist open and launch billing one week later.')));
+      content.append(h('div', { style: `padding-top:${topPad}px` }, card));
+      // dropdowns positioned under their buttons (after layout)
+      for (const k of Object.keys(MENUS)) {
+        const dd = h('div', { class: 'dropdown', id: 'dd_' + k },
+          MENUS[k].map(([id, label, sc]) => h('button', { type: 'button', class: 'mitem', 'data-aid': k + '_' + id, 'data-role': 'menuitem', 'aria-label': label.replace('...', '') }, label, h('span', { class: 'sc' }, sc))));
+        bar.append(dd);
+      }
+      for (const k of Object.keys(MENUS)) {
+        const b = byAid('menu_' + k);
+        $('#dd_' + k).style.left = (b.offsetLeft) + 'px';
+      }
+    };
+    T.isCorrect = aid => aid === 'menu_file' || aid === 'file_export';
+    T.onClick = function (aid) {
+      if (aid && aid.startsWith('menu_')) { const m = aid.slice(5); setOpen(openMenu === m ? null : m); return; }
+      const wasOpen = openMenu;
+      setOpen(null);
+      if (!aid || !wasOpen) return;
+      if (aid === 'file_export') reachGoal('Exported "Launch plan - draft 3.pdf"');
+      else setStatus(byAid(aid).getAttribute('aria-label') + ' selected');
+    };
+    const ITEMS = { open: 'file_open', export: 'file_export', close: 'file_close', undo: 'edit_undo', redo: 'edit_redo', find: 'edit_find',
+      'zoom in': 'view_zoom_in', 'zoom out': 'view_zoom_out', 'full screen': 'view_full_screen' };
+    T.oracle = function (words) {
+      const mm = findLast(words, { file: 'file', edit: 'edit', view: 'view' });
+      // item mentions only count after the menu name (so "Open the file menu" doesn't select "Open")
+      const item = resolveTarget(words, ITEMS, mm ? mm.end : 1);
+      if (!mm && !item) return ['W'];
+      const menuKey = item ? item.split('_')[0] : mm.key;
+      if (openMenu === menuKey) return item ? clickOrWait(item) : ['W'];
+      return clickOrWait('menu_' + menuKey);
+    };
+    return T;
+  })();
+
+  // ---- 7: shuffle_grid ----
+  TASKS.shuffle_grid = (function () {
+    const T = { title: 'Tile board', nav: 'Home', dynamics: [] };
+    const TW = 140, TH = 96, G = 18;
+    const tiles = {};
+    function place(perm) { perm.forEach((n, slot) => { const c = slot % 4, r = Math.floor(slot / 4); tiles[n].style.left = (c * (TW + G)) + 'px'; tiles[n].style.top = (r * (TH + G)) + 'px'; }); }
+    T.setup = function () {
+      const nums = Array.from({ length: 12 }, (_, i) => i + 1);
+      const perm0 = R.shuffle(nums);
+      let perm1;
+      for (let k = 0; k < 100; k++) { perm1 = R.shuffle(nums); if (perm1.every((n, i) => n !== perm0[i])) break; }
+      if (perm1.indexOf(7) === perm0.indexOf(7)) { const i = perm1.indexOf(7), j = (i + 5) % 12; [perm1[i], perm1[j]] = [perm1[j], perm1[i]]; }
+      const topPad = R.int(0, 90), left = R.int(0, 160);
+      const grid = h('div', { class: 'grid', style: `width:${4 * TW + 3 * G}px;height:${3 * TH + 2 * G}px` });
+      for (const n of nums) { tiles[n] = h('button', { type: 'button', class: 'tile', 'data-aid': 'tile_' + n, 'aria-label': 'Tile ' + n }, String(n)); grid.append(tiles[n]); }
+      place(perm0);
+      content.append(h('div', { style: `padding-top:${topPad}px;padding-left:${left}px` },
+        h('div', { class: 'card', style: 'display:inline-block' }, h('h1', {}, 'Tile board'),
+          h('p', { class: 'sub' }, 'Select a tile to open its details.'), grid)));
+      const at = Math.round(R.range(1600, 2600));
+      A.schedule = { shuffle_at: at };
+      T.dynamics.push({ at, fn: () => place(perm1) });
+    };
+    T.isCorrect = aid => aid === 'tile_7';
+    T.onClick = function (aid) {
+      if (aid === 'tile_7') reachGoal('Opened tile 7');
+      else if (aid) setStatus('Opened ' + byAid(aid).getAttribute('aria-label').toLowerCase());
+    };
+    const NUMS = {};
+    ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'].forEach((w, i) => { NUMS[w] = 'tile_' + (i + 1); NUMS[String(i + 1)] = 'tile_' + (i + 1); });
+    T.oracle = words => clickOrWait(resolveTarget(words, NUMS));
+    return T;
+  })();
+
+  // ---- 8: moving_target ----
+  TASKS.moving_target = (function () {
+    const T = { title: 'Meeting lobby', nav: 'Meetings', dynamics: [] };
+    T.setup = function () {
+      const SW = 860, BW = 170;
+      const x0 = R.int(10, SW - BW - 10);
+      let x1 = x0;
+      for (let k = 0; k < 200 && Math.abs(x1 - x0) < 260; k++) x1 = R.int(10, SW - BW - 10);
+      const topPad = R.int(0, 40), order = R.shuffle(['decline', 'test_audio']);
+      const join = btn('join', 'Join call', 'primary', { style: `left:${x0}px;width:${BW}px` });
+      content.append(h('div', { style: `padding-top:${topPad}px` },
+        h('div', { class: 'card', style: `width:${SW + 52}px` },
+          h('h1', {}, 'Weekly sync'),
+          h('p', { class: 'sub' }, '6 participants are already in the call. Your camera and microphone are on.'),
+          h('div', { class: 'preview' }, h('div', { class: 'pa' }, 'JL')),
+          h('div', { class: 'strip', style: `width:${SW}px` }, join),
+          h('div', { style: 'display:flex;gap:16px' }, order.map(k => btn(k, k === 'decline' ? 'Decline' : 'Test audio'))))));
+      const at = Math.round(R.range(1700, 2700));
+      A.schedule = { move_at: at, move_duration: 300, from_x: x0, to_x: x1 };
+      T.dynamics.push({ at, fn: () => { join.style.left = x1 + 'px'; } });
+    };
+    T.isCorrect = aid => aid === 'join';
+    T.onClick = function (aid) {
+      if (aid === 'join') reachGoal('Joined "Weekly sync"');
+      else if (aid === 'decline') setStatus('You declined the call');
+      else if (aid === 'test_audio') setStatus('Playing test sound...');
+    };
+    T.oracle = words => clickOrWait(resolveTarget(words, { join: 'join', 'join call': 'join', decline: 'decline', 'test audio': 'test_audio' }));
+    return T;
+  })();
+
+  // ---- 9: two_step_dialog ----
+  TASKS.two_step_dialog = (function () {
+    const T = { title: 'Drafts', nav: 'Documents', dynamics: [] };
+    const DOCS = [['budget', 'Budget draft', 'Dec 12'], ['meeting', 'Meeting notes', 'Dec 15'], ['travel', 'Travel plan', 'Dec 9'], ['q3', 'Q3 summary', 'Nov 28']];
+    const NAME = Object.fromEntries(DOCS.map(d => [d[0], d[1]]));
+    let dialogDoc = null;
+    const deleted = new Set();
+    T.setup = function () {
+      const order = R.shuffle(DOCS), topPad = R.int(0, 110);
+      const tbl = h('table', { class: 'tbl' }, h('tr', {}, h('th', {}, 'Name'), h('th', {}, 'Modified'), h('th', {}, 'Owner'), h('th', {}, '')),
+        order.map(([k, name, mod]) => h('tr', { id: 'row_' + k }, h('td', { style: 'font-weight:600' }, name), h('td', {}, mod), h('td', {}, 'Jordan Lee'),
+          h('td', { style: 'text-align:right' }, btn('del_' + k, 'Delete', 'danger-outline', { 'aria-label': 'Delete ' + name })))));
+      content.append(h('div', { style: `padding-top:${topPad}px` },
+        h('div', { class: 'card', style: 'width:820px' }, h('h1', {}, 'Drafts'), h('p', { class: 'sub' }, 'Unpublished documents you own.'), tbl)));
+      const dx = R.int(-120, 120), dy = R.int(-80, 60);
+      overlay.append(h('div', { class: 'dialog', style: `left:${(VW - 480) / 2 + dx}px;top:${(VH - 230) / 2 + dy}px` },
+        h('h2', { id: 'dlg_title' }, ''), h('p', {}, 'This draft will be permanently deleted. This cannot be undone.'),
+        h('div', { class: 'row' }, btn('confirm_cancel', 'Cancel'), btn('confirm_delete', 'Delete', 'danger'))));
+    };
+    T.isCorrect = function (aid) {
+      if (aid === 'del_budget') return true;
+      if (aid === 'confirm_delete') return dialogDoc === 'budget';
+      if (aid === 'confirm_cancel') return dialogDoc !== 'budget';
+      return false;
+    };
+    T.onClick = function (aid) {
+      if (!aid) return;
+      if (aid.startsWith('del_')) {
+        dialogDoc = aid.slice(4);
+        $('#dlg_title').textContent = 'Delete "' + NAME[dialogDoc] + '"?';
+        overlay.classList.add('show');
+      } else if (aid === 'confirm_cancel') { dialogDoc = null; overlay.classList.remove('show'); setStatus('Delete cancelled'); }
+      else if (aid === 'confirm_delete') {
+        const d = dialogDoc; dialogDoc = null; overlay.classList.remove('show');
+        deleted.add(d); const row = $('#row_' + d); if (row) row.remove();
+        if (d === 'budget') reachGoal('Deleted "Budget draft"'); else setStatus('Deleted "' + NAME[d] + '"');
+      }
+    };
+    T.oracle = function (words) {
+      const t = resolveTarget(words, { budget: 'budget', 'budget draft': 'budget', meeting: 'meeting', 'meeting notes': 'meeting', travel: 'travel', 'travel plan': 'travel', q3: 'q3', 'q3 summary': 'q3' });
+      if (dialogDoc) {
+        if (!t) return ['W'];
+        return clickOrWait(dialogDoc === t ? 'confirm_delete' : 'confirm_cancel');
+      }
+      if (!t || deleted.has(t)) return ['W'];
+      return clickOrWait('del_' + t);
+    };
+    return T;
+  })();
+
+  // ---- 10: late_load ----
+  TASKS.late_load = (function () {
+    const T = { title: 'Reports', nav: 'Reports', dynamics: [] };
+    T.setup = function () {
+      const topPad = R.int(0, 100), order = R.shuffle(['download', 'print']), gap = R.int(12, 40);
+      const align = R.pick(['flex-start', 'flex-end']);
+      const body = h('div', { id: 'rbody' }, h('div', { class: 'muted', style: 'font-size:16px;margin:8px 0 6px' }, 'Loading report...'),
+        h('div', { class: 'skeleton', style: 'width:90%' }), h('div', { class: 'skeleton', style: 'width:75%' }), h('div', { class: 'skeleton', style: 'width:82%' }),
+        h('div', { class: 'skeleton', style: 'width:60%' }));
+      content.append(h('div', { style: `padding-top:${topPad}px` },
+        h('div', { class: 'card', style: 'width:800px;min-height:330px' },
+          h('div', { style: 'display:flex;align-items:flex-start' }, h('div', {}, h('h1', {}, 'Monthly report - November'), h('p', { class: 'sub' }, 'Revenue, signups and churn for the workspace.')),
+            h('div', { style: 'margin-left:auto' }, btn('refresh', 'Refresh'))),
+          body)));
+      const at = Math.round(R.range(1200, 2200));
+      A.schedule = { load_at: at };
+      T.dynamics.push({ at, fn: () => {
+        body.replaceChildren(
+          h('div', { class: 'kpis' }, [['Revenue', '$182.4k'], ['New signups', '1,284'], ['Churn', '2.1%']].map(([l, v]) => h('div', { class: 'kpi' }, h('div', { class: 'l' }, l), h('div', { class: 'v' }, v)))),
+          h('div', { class: 'actions', style: `justify-content:${align};gap:${gap}px` }, order.map(k => btn(k, k === 'download' ? 'Download report' : 'Print', k === 'download' ? 'primary' : ''))));
+      } });
+    };
+    T.isCorrect = aid => aid === 'download';
+    T.onClick = function (aid) {
+      if (aid === 'download') reachGoal('Downloaded "November report.pdf"');
+      else if (aid === 'print') setStatus('Sent to printer');
+      else if (aid === 'refresh') setStatus('Report is up to date');
+    };
+    T.oracle = words => clickOrWait(resolveTarget(words, { download: 'download', 'download report': 'download', print: 'print', refresh: 'refresh' }));
+    return T;
+  })();
+
+  // =====================================================================
+  const T = TASKS[TASK];
+  A.tasks = Object.keys(TASKS);
+  if (!T) {
+    content.append(h('div', { class: 'card' }, h('h1', {}, 'Unknown task: ' + TASK)));
+    A.done = true; A.success = false;
+  } else {
+    chrome(T.title, T.nav);
+    T.setup();
+  }
+
+  // ---------------- event recording ----------------
+  document.addEventListener('click', function (ev) {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-aid]') : null;
+    const aid = el ? el.dataset.aid : null;
+    const afterDone = A.done;
+    const correct = !!(aid && T && T.isCorrect(aid));
+    const e = { t: now(), type: 'click', target: aid, x: ev.clientX, y: ev.clientY, correct };
+    if (afterDone) e.afterDone = true;
+    A.events.push(e);
+    if (aid && !correct && !afterDone) A.wrongActions++;
+    if (T && !afterDone) T.onClick(aid, el, ev);
+  }, true);
+  document.addEventListener('input', function (ev) {
+    const el = ev.target; const aid = el && el.dataset ? el.dataset.aid || null : null;
+    const last = A.events[A.events.length - 1];
+    if (last && last.type === 'type' && last.target === aid) { last.value = el.value; last.t = now(); }
+    else A.events.push({ t: now(), type: 'type', target: aid, x: null, y: null, value: el.value, correct: true });
+  }, true);
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey) return; // printable chars are captured via 'input'
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(ev.key)) return;
+    const el = document.activeElement; const aid = el && el.dataset ? el.dataset.aid || null : null;
+    const key = (ev.ctrlKey ? 'Control+' : '') + (ev.metaKey ? 'Meta+' : '') + ev.key;
+    A.events.push({ t: now(), type: 'key', target: aid, x: null, y: null, value: key, correct: true });
+  }, true);
+
+  // ---------------- public API ----------------
+  A.start = function () {
+    if (A.started) return;
+    A.started = true; A.startTime = performance.now();
+    if (T) for (const d of T.dynamics) setTimeout(d.fn, d.at);
+  };
+  A.oracle = function (text) {
+    if (!T) return ['W'];
+    if (A.goalReached) return ['.'];
+    const { words, orig } = tokenize(text);
+    const acts = T.oracle(words, orig) || [];
+    return acts.length ? acts : ['W'];
+  };
+  A.state = function () {
+    return { done: A.done, success: A.success, wrongActions: A.wrongActions, events: A.events.slice(), t: now(),
+      goalReached: A.goalReached, goalTime: A.goalTime };
+  };
+})();
+</script>
+</body>
+</html>
