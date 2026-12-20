@@ -96,10 +96,33 @@ runs. With it, there were 0 wrong clicks. The sequential baseline has no such ch
 - **Event-driven inference.** There are no requests while idle, while nothing changed, or while the model said `W` and the screen
   is static (heartbeat every 2 s). At most one request is in flight.
 - **One image tile.** Frames are downscaled to 768×480 JPEG (22 KB, 258 tokens) instead of a full PNG (4 tiles).
-  Removing this **doubles input tokens** (5,192 vs 2,413 per task) and adds ~100 ms.
+  In the simulator (which assumes per-tile billing) removing this doubles input tokens; on gemini-3.5-flash-lite image tokens are fixed per image, so the real saving is upload size and latency.
 - **Cancel what became pointless**: superseded speculative requests and streams whose target moved.
 - Net: speculation makes **2× the calls** but costs about the same input tokens as the baseline (2,413 vs 2,145).
   The baseline's PNG screenshots are 4× the image tokens.
+
+## Real model: first measurements (gemini-3.5-flash-lite)
+
+With a working key, `python -m bench.latency` isolates each latency technique on the real model (same screenshot,
+same instruction, n=4, free tier):
+
+| variant | TTFB p50 | first executable action p50 | total p50 | input tok | output tok | clicks on target |
+|---|---|---|---|---|---|---|
+| cold + full PNG + verbose JSON  (traditional) | 851 ms | 995 ms | 995 ms | 1328 | 60 | 4/4 |
+| warm + full PNG + verbose JSON | 878 ms | 1103 ms | 1103 ms | 1328 | 63 | 4/4 |
+| warm + 768 JPEG + verbose JSON | 733 ms | 990 ms | 990 ms | 1328 | 64 | 4/4 |
+| warm + 768 JPEG + terse lines | 675 ms | 693 ms | 693 ms | 1552 | 9 | 4/4 |
+| cold + 768 JPEG + terse lines | 833 ms | 834 ms | 834 ms | 1552 | 9 | 4/4 |
+
+- The fully optimised request (**warm connection, 768 px JPEG, terse output**) takes **693 ms** median versus
+  **995 ms** for the traditional request, about **30% less per model call** on the same model.
+- The terse protocol is the biggest lever on a real model: 9 output tokens instead of ~60.
+- **Correction to the simulated assumptions:** this model bills the **same image tokens** for a full PNG and a 768 px
+  JPEG (1,328 input tokens either way). Downscaling cuts upload size and a little latency, not tokens.
+- The model hit the target **4/4 in every variant**, so the terse 0–1000 coordinate format works on a real model.
+- End-to-end real runs (`results/gemini/`) found a failure mode the simulator could not: a click swallowed by a
+  modal's backdrop was repeated 4 times. Fix: the agent marks actions that changed nothing on screen as
+  `(no visible effect)` in the history it sends, and the prompt says not to repeat them.
 
 ## Results
 

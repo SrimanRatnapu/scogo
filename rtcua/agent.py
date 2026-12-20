@@ -213,6 +213,12 @@ class StreamingAgent:
             await asyncio.sleep(0.01)
 
     def _launch(self, frame: Frame, text: str, final: bool) -> None:
+        # Tell the model when its last action changed nothing on screen (e.g. a
+        # click swallowed by an overlay); otherwise it tends to repeat it.
+        h = self.intent.history
+        if h and self._last_action_t and self._last_change_t <= self._last_action_t \
+                and not h[-1].endswith(")"):
+            h[-1] += "  (no visible effect)"
         req = _Req(next(self._ids), frame, self.intent.version, text, final)
         self._req = req
         self._reqs[req.id] = req

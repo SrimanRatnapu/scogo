@@ -38,7 +38,7 @@ Coordinates are integers normalised to 0..1000 on both axes: x=0 is the left edg
 Rules:
 - Act on the user's LATEST wording. If they correct themselves ("the red one, no wait, the green one"), obey the correction only.
 - Emit every action you can already ground on THIS screenshot, in order. Stop when the next step depends on a screen you cannot see yet (e.g. a menu that has not opened); you will get a fresh screenshot after your actions run.
-- If a dialog, popup or banner blocks the target, first act on what dismisses it.
+- If a dialog, popup, overlay or banner covers or blocks the target, first act on what dismisses it. An action marked "(no visible effect)" did nothing: do not repeat it; something is probably in the way.
 - If the transcript is only a fragment that does not identify a target yet, output W.
 - If the actions you emit will fully complete the request (no further screen needed), end with a final line: .
 - If the actions already taken (listed below) completed the request and the screen confirms it, output only .

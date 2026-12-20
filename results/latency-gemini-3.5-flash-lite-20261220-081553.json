@@ -1,0 +1,312 @@
+{
+ "cold + full PNG + verbose JSON  (traditional)": [
+  {
+   "ttfb_ms": 2253.486505000012,
+   "first_action_ms": 2383.435598999995,
+   "total_ms": 2383.435598999995,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 60,
+   "text": "{\"reasoning\": \"The user wants to click the Submit button. The Submit button is visible at coordinates around x=605, y=715.\", \"action\": \"click\", \"x\": 605, \"y\": 715, \"text\": \"\"}",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 783.1737740000051,
+   "first_action_ms": 998.2525979999934,
+   "total_ms": 998.2525979999934,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    574
+   ],
+   "in_tok": 1328,
+   "out_tok": 60,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report form. The submit button is visible at the bottom right of the expense report card.\", \"action\": \"click\", \"x\": 606, \"y\": 71",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 743.4561070000143,
+   "first_action_ms": 937.1043890000124,
+   "total_ms": 937.1043890000124,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    573
+   ],
+   "in_tok": 1328,
+   "out_tok": 56,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report form. The submit button is visible at the bottom right of the expense report dialog.\", \"action\": \"click\", \"x\": 605, \"y\": ",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 919.2515000000014,
+   "first_action_ms": 992.2889709999936,
+   "total_ms": 992.2889709999936,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 62,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report form. The 'Submit' button is clearly visible at x=605, y=715.\", \"action\": \"click\", \"x\": 605, \"y\": 715}",
+   "hit": true
+  }
+ ],
+ "warm + full PNG + verbose JSON": [
+  {
+   "ttfb_ms": 917.4368580000021,
+   "first_action_ms": 1286.122094999996,
+   "total_ms": 1286.122094999996,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 65,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report form. The 'Submit' button is located at roughly (605, 715).\", \"action\": \"click\", \"x\": 605, \"y\": 715, \"text\": \"\"}",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 838.4920870000201,
+   "first_action_ms": 1087.216060000003,
+   "total_ms": 1087.216060000003,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 66,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report form. The 'Submit' button is clearly visible at x=605, y=715.\", \"action\": \"click\", \"x\": 605, \"y\": 715, \"text\": \"\"}",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 769.3891860000122,
+   "first_action_ms": 898.4827479999922,
+   "total_ms": 898.4827479999922,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    571
+   ],
+   "in_tok": 1328,
+   "out_tok": 41,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report form.\", \"action\": \"click\", \"x\": 606, \"y\": 714}",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 1045.0587189999965,
+   "first_action_ms": 1119.4120890000079,
+   "total_ms": 1119.4120890000079,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 61,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report form. The 'Submit' button is located at approximately (605, 715).\", \"action\": \"click\", \"x\": 605, \"y\": 715}",
+   "hit": true
+  }
+ ],
+ "warm + 768 JPEG + verbose JSON": [
+  {
+   "ttfb_ms": 2434.859184000004,
+   "first_action_ms": 2619.65218200001,
+   "total_ms": 2619.65218200001,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 67,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report dialog. The 'Submit' button is clearly visible at coordinates around (605, 715).\", \"action\": \"click\", \"x\": 605, \"y\": 715,",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 713.2957999999974,
+   "first_action_ms": 856.5471679999916,
+   "total_ms": 856.5471679999916,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 63,
+   "text": "{\"reasoning\": \"The user wants to click the Submit button on the expense report dialog. The Submit button is located around coordinates (605, 715).\", \"action\": \"click\", \"x\": 605, \"y\": 715, \"text\": \"\"}",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 753.4992579999766,
+   "first_action_ms": 1018.1529349999892,
+   "total_ms": 1018.1529349999892,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 61,
+   "text": "{\"reasoning\": \"The user wants me to click the submit button. The submit button is clearly visible at coordinates around (605, 715).\", \"action\": \"click\", \"x\": 605, \"y\": 715, \"text\": \"\"}",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 692.6257770000177,
+   "first_action_ms": 961.5278140000214,
+   "total_ms": 961.5278140000214,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    572
+   ],
+   "in_tok": 1328,
+   "out_tok": 65,
+   "text": "{\"reasoning\": \"The user wants to click the submit button on the expense report dialog. The 'Submit' button is visible at approximately (606, 715).\", \"action\": \"click\", \"x\": 606, \"y\": 715, \"text\": \"\"}",
+   "hit": true
+  }
+ ],
+ "warm + 768 JPEG + terse lines": [
+  {
+   "ttfb_ms": 684.6495629999936,
+   "first_action_ms": 720.9338790000004,
+   "total_ms": 720.9348670000111,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 605 715",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 778.6466139999959,
+   "first_action_ms": 905.1843979999887,
+   "total_ms": 905.1848839999934,
+   "error": null,
+   "cmd": [
+    "click",
+    774,
+    572
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 605 715",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 653.1136350000111,
+   "first_action_ms": 653.5233640000229,
+   "total_ms": 653.5238180000249,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    571
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 606 714",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 664.732033000007,
+   "first_action_ms": 665.2864760000057,
+   "total_ms": 665.2870169999971,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    571
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 606 714",
+   "hit": true
+  }
+ ],
+ "cold + 768 JPEG + terse lines": [
+  {
+   "ttfb_ms": 813.8309260000085,
+   "first_action_ms": 814.8438620000036,
+   "total_ms": 814.844493999999,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    571
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 606 714",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 747.8091280000001,
+   "first_action_ms": 748.8799770000014,
+   "total_ms": 748.880473000014,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    571
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 606 714",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 976.0348869999973,
+   "first_action_ms": 977.0683529999928,
+   "total_ms": 977.0688659999962,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    571
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 606 714",
+   "hit": true
+  },
+  {
+   "ttfb_ms": 851.6762050000182,
+   "first_action_ms": 852.692640000015,
+   "total_ms": 852.6933250000184,
+   "error": null,
+   "cmd": [
+    "click",
+    776,
+    571
+   ],
+   "in_tok": 1552,
+   "out_tok": 9,
+   "text": "C 606 714",
+   "hit": true
+  }
+ ]
+}
