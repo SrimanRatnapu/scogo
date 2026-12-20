@@ -52,7 +52,8 @@ class AgentConfig:
     verify_anchor: bool = True        # visual-anchor check before pointer actions
     image_max_side: int = 768         # downscale frames sent to the model
     image_quality: int = 70
-    heartbeat_s: float = 2.0          # re-check cadence when the model said W and nothing changed
+    heartbeat_s: float = 2.0          # longest re-check interval while a task is active and nothing changed
+    wait_retry_s: float = 0.4         # after the model says W: re-check after 0.8 s, 1.6 s, then heartbeat_s
     scene_threshold: float = 0.004    # fraction of thumbnail cells that must change to count as "scene changed"
     settle_first_ms: float = 250.0    # after acting: wait up to this for the UI to react
     settle_quiet_ms: float = 90.0     # ... then for this much quiet
@@ -100,6 +101,7 @@ class StreamingAgent:
         self._active = False
         self._done = False
         self.gave_up = False              # stopped because of the request budget, not because it finished
+        self._waits = 0                   # consecutive "W" answers (drives the retry backoff)
         self._last_action_t = 0.0
         self._task_requests = 0
         self._gate_changed = asyncio.Event()
@@ -152,6 +154,7 @@ class StreamingAgent:
             if kind == "new_utterance":
                 self._active, self._done, self._task_requests = True, False, 0
                 self.gave_up = False
+                self._waits = 0
                 self._cancel_inflight("new_utterance")
                 self._need_infer = True
             elif kind in ("correction", "revised"):
@@ -173,7 +176,12 @@ class StreamingAgent:
     # ----------------------------------------------------------------- infer
     async def infer(self) -> None:
         while self._running:
-            reasons = await self.wake.wait(timeout=self.cfg.heartbeat_s if (self._active and not self._done) else None)
+            timeout = None
+            if self._active and not self._done:
+                # after "W" on a static screen, look again soon, then back off
+                timeout = min(self.cfg.heartbeat_s, self.cfg.wait_retry_s * 2 ** self._waits) if self._waits \
+                    else self.cfg.heartbeat_s
+            reasons = await self.wake.wait(timeout=timeout)
             if not self._active or self._done:
                 continue
             if self._req and self._req.task and not self._req.task.done():
@@ -247,6 +255,11 @@ class StreamingAgent:
                 await self.actions.put(cmd)
         except asyncio.CancelledError:
             self.log("req_cancel", id=req.id)
+            # the scheduler may have been woken (e.g. by the intent change that
+            # caused this cancel) while this task was still unwinding; wake it
+            # again now that the slot is free, or the replacement request waits
+            # for some unrelated event
+            asyncio.get_running_loop().call_soon(self.wake.fire, "cancelled")
             raise
         finally:
             u = req.result.usage
@@ -306,6 +319,7 @@ class StreamingAgent:
         if req and req.stale:
             return self._record(cmd, "dropped_stale_ui", detail="earlier command of this request was stale")
         if cmd.op == "wait":
+            self._waits += 1
             self._record(cmd, "wait")
             return
         if cmd.op == "done":
@@ -349,6 +363,7 @@ class StreamingAgent:
             req.executed += 1
         self.intent.history.append(self._describe(cmd, x, y))
         self._last_action_t = now()
+        self._waits = 0
         self._need_infer = True
         self._record(cmd, outcome, x, y, detail)
 

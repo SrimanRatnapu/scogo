@@ -126,7 +126,7 @@ def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     ap.add_argument("--task", default="click_static", help="arena task id (see bench/tasks.py)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--headful", action="store_true", help="show the browser window (--screen browser)")
-    ap.add_argument("--model", default="gemini-2.5-flash-lite", help="Gemini model id")
+    ap.add_argument("--model", default="gemini-3.5-flash-lite", help="Gemini model id")
     ap.add_argument("--reasoning-effort", default="none")
     ap.add_argument("--sim", action="store_true", help="simulated model reading the arena's ground truth")
     ap.add_argument("--speech", choices=["web", "script"], default="web")

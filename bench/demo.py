@@ -114,7 +114,7 @@ def compose(task, rows: dict, workdir: str, out: str) -> None:
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--backend", choices=["sim", "gemini"], default="sim")
-    ap.add_argument("--model", default="gemini-2.5-flash-lite")
+    ap.add_argument("--model", default="gemini-3.5-flash-lite")
     ap.add_argument("--reasoning-effort", default="none")
     ap.add_argument("--tasks", default="layout_shift,correction,form_fill,menu")
     ap.add_argument("--seed", type=int, default=1)

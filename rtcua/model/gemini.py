@@ -29,7 +29,7 @@ BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
 
 
 class GeminiBackend:
-    def __init__(self, model: str = "gemini-2.5-flash-lite", reasoning_effort: Optional[str] = "none",
+    def __init__(self, model: str = "gemini-3.5-flash-lite", reasoning_effort: Optional[str] = "none",
                  persistent: bool = True, keepalive_s: float = 15.0, temperature: float = 0.0,
                  max_tokens: int = 120) -> None:
         self.name = f"gemini:{model}"

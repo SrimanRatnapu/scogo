@@ -218,8 +218,8 @@ API, but typed input works everywhere.
 
 ```bash
 export GEMINI_API_KEY=...       # free-tier key from AI Studio (project without billing)
-python -m bench.latency --model gemini-2.5-flash-lite --n 5               # isolates each latency lever on the real model
-python -m bench.run --backend gemini --model gemini-2.5-flash-lite \
+python -m bench.latency --model gemini-3.5-flash-lite --n 5               # isolates each latency lever on the real model
+python -m bench.run --backend gemini --model gemini-3.5-flash-lite \
        --configs baseline,streaming --seeds 2 --pause-between 4           # end-to-end, rate-limit friendly
 python -m bench.report results/gemini-*.jsonl -o results/report-gemini.html
 python -m bench.demo --backend gemini                                     # side-by-side video

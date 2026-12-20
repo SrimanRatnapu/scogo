@@ -1,7 +1,7 @@
 """Benchmark: streaming agent vs. the traditional sequential loop.
 
     python -m bench.run --backend sim --seeds 3
-    python -m bench.run --backend gemini --model gemini-2.5-flash-lite --seeds 2
+    python -m bench.run --backend gemini --model gemini-3.5-flash-lite --seeds 2
 
 Every run drives the arena (bench/arena) in headless Chromium with a scripted
 user utterance, then reads ground truth (success, wrong clicks, timing) from
@@ -194,7 +194,7 @@ def per_task_table(rows: list[dict], configs: list[str]) -> str:
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--backend", choices=["sim", "gemini"], default="sim")
-    ap.add_argument("--model", default="gemini-2.5-flash-lite")
+    ap.add_argument("--model", default="gemini-3.5-flash-lite")
     ap.add_argument("--reasoning-effort", default="none")
     ap.add_argument("--configs", default="baseline,streaming")
     ap.add_argument("--tasks", default="all")

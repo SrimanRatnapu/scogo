@@ -8,7 +8,7 @@ latency under combinations of:
 and report time to first byte, time until the first *executable* action is
 complete in the stream, and total time.
 
-    python -m bench.latency --model gemini-2.5-flash-lite --n 5
+    python -m bench.latency --model gemini-3.5-flash-lite --n 5
 """
 from __future__ import annotations
 
@@ -67,7 +67,7 @@ async def one(backend: GeminiBackend, frame: Frame, img: bytes, iw: int, ih: int
 
 async def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="gemini-2.5-flash-lite")
+    ap.add_argument("--model", default="gemini-3.5-flash-lite")
     ap.add_argument("--reasoning-effort", default="none")
     ap.add_argument("--n", type=int, default=5)
     ap.add_argument("--pause", type=float, default=4.5, help="seconds between requests (free-tier RPM)")
