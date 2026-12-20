@@ -3,27 +3,30 @@
 A computer-use agent that **sees the screen, listens to your voice and acts at the same time**, instead of the
 usual `screenshot -> send -> wait -> act -> repeat` loop.
 
-Perception, intent, inference and execution are four independent concurrent loops, connected by
-latest-value slots and versioned state. On the same model, screen and spoken instruction, the streaming
-agent finishes the task **~0.6 s after you stop talking**. The traditional loop takes **~3.5 s**.
+Perception, intent, inference and execution are four independent concurrent loops, connected by latest-value
+slots and versioned state. Same model, same screen, same spoken instruction, only the architecture differs:
 
-> **About the numbers.** The Gemini key available while building this returned `HTTP 402 (prepaid credits
-> depleted)`, so **every end-to-end number below comes from a simulated model with stated latency
-> parameters**. The screen, speech timing, actions, scoring and all perception costs are real and measured.
-> The real-model harness is ready: one command (see [Run it on a real model](#run-it-on-a-real-model))
-> produces the same tables with Gemini. Simulated numbers show the architecture's shape, not absolute model latency.
-
-| 400 runs, 10 tasks × 5 seeds (simulated model) | sequential baseline | streaming agent |
+| real model: `gemini-3.1-flash-lite`, 10 tasks × 3 seeds | sequential baseline | streaming agent |
 |---|---|---|
-| tasks succeeded | 49/50 | **50/50** |
-| **first action after you stop talking** (p50 / p90) | 1,878 / 2,096 ms | **546 / 887 ms** |
-| **task complete after you stop talking** (p50 / p90) | 3,450 / 4,107 ms | **580 / 1,275 ms** (5.9× faster) |
-| model calls per task | 1.7 | 3.4 (1.7 of them cancelled early) |
-| input tokens per task | 2,145 | 2,413 |
+| tasks succeeded | 24/26 | **24/25** |
+| runs with a wrong click | 1 | **0** |
+| **first action after you stop talking** (p50) | 1,741 ms | **940 ms** |
+| **task complete after you stop talking** (p50 / p90) | 2,995 / 4,755 ms | **1,252 / 2,210 ms** |
+| same task and seed, both succeeded: streaming faster in | | **17 of 20** (median speed-up 1.87×) |
+| model calls per task | 1.8 | 3.3 (2.0 cancelled early) |
+| input tokens per task | 2,409 | 2,131 |
 
-The interactive report (per-task results, ablations, and a timeline for every run) is in
-[`results/report-sim.html`](results/report-sim.html). The side-by-side demo video is
-[`results/demo/demo.mp4`](results/demo/demo.mp4).
+Free-tier rate limits made the API fail or not answer in 4 baseline and 5
+streaming runs. Those are excluded for both agents (raw data in [`results/gemini_final/`](results/gemini_final/)).
+On a simulated model with the same interfaces, the streaming agent finishes **634 ms** after you stop
+talking versus **3,459 ms** (5.5×, 50/50 vs 49/50 succeeded); the real
+gap is smaller because a real vision request takes 0.7–2.5 s, which speculation can only partly hide.
+
+- **Interactive reports** (per-task results, per-run timelines of speech, requests, cancellations and actions):
+  [real model](results/report-gemini.html) · [simulated model, with ablations](results/report-sim.html) ·
+  [slow simulated model](results/report-slow-model.html)
+- **Demo videos**, side by side, single unedited takes: [real model](results/demo_gemini/demo.mp4) ·
+  [simulated model](results/demo/demo.mp4)
 
 ---
 
@@ -78,8 +81,8 @@ executor runs a **visual anchor** check (`rtcua/perception.py::anchor`):
    on a fresh frame.
 
 On a real banner layout shift, a click aimed at the old Submit position was relocated **to the exact new centre**
-(661, 535) → (661, 622). Without the anchor, the agent clicked the wrong tile after a reshuffle in 2 of 50
-runs. With it, there were 0 wrong clicks. The sequential baseline has no such check: it clicked a stale tile in
+(661, 535) → (661, 622). In simulation, removing the anchor gave 1 run with a wrong click out of 50
+(full agent: 0); with a slower model it matters far more (below). The sequential baseline has no such check: it clicked a stale tile in
 `shuffle_grid`, and in `layout_shift` its first click missed and cost a full extra round trip.
 
 ### 3. You change your instruction mid-sentence
@@ -90,21 +93,47 @@ runs. With it, there were 0 wrong clicks. The sequential baseline has no such ch
 - To avoid acting on words you are about to take back, actions are **committed** only after the recogniser endpoints,
   or after voice activity has been silent for 350 ms (**VAD commit gate**). VAD reacts in ~50 ms; recognised
   words lag by a whole word. Without the gate, "click the red button … no wait, the green one" clicks red in 4 of 5
-  runs.
+  simulated runs.
 
 ### 4. Continuous awareness without burning credits
-- **Event-driven inference.** There are no requests while idle, while nothing changed, or while the model said `W` and the screen
-  is static (heartbeat every 2 s). At most one request is in flight.
-- **One image tile.** Frames are downscaled to 768×480 JPEG (22 KB, 258 tokens) instead of a full PNG (4 tiles).
-  In the simulator (which assumes per-tile billing) removing this doubles input tokens; on gemini-3.5-flash-lite image tokens are fixed per image, so the real saving is upload size and latency.
-- **Cancel what became pointless**: superseded speculative requests and streams whose target moved.
-- Net: speculation makes **2× the calls** but costs about the same input tokens as the baseline (2,413 vs 2,145).
-  The baseline's PNG screenshots are 4× the image tokens.
+- **Event-driven inference.** No requests while idle or while nothing changed. At most one request is in flight.
+  After the model answers `W` ("nothing to do yet") on a static screen, it is asked again after 0.8 s, then 1.6 s,
+  then every 2 s.
+- **Cancel what became pointless**: speculative requests superseded by new words, requests whose screen changed
+  under them, streams whose target moved.
+- **Small images.** Frames are downscaled to 768×480 JPEG (22 KB) instead of a full PNG (67 KB). On
+  `gemini-3.5-flash-lite` image tokens turned out to be fixed per image (1,328 input tokens either way), so the
+  real saving is upload size and latency, not tokens.
+- **Respect the API.** On 429/503 the agent waits the server's `retryDelay`; if that delay says a daily quota is
+  gone, it stops instead of retrying.
+- Net on the real model: 3.3 calls per task versus 1.8, but most are cancelled after a
+  few hundred ms, and input tokens per task were 2,131 versus 2,409. Across the five real runs
+  recorded while developing (`results/gemini*`), streaming used between 12% fewer and 27% more input tokens than the baseline.
 
-## Real model: first measurements (gemini-3.5-flash-lite)
+## Results on a real model
 
-With a working key, `python -m bench.latency` isolates each latency technique on the real model (same screenshot,
-same instruction, n=4, free tier):
+### End to end (final code, `gemini-3.1-flash-lite`, median ms from end of speech to task complete)
+
+| task | what it tests | baseline | streaming |
+|---|---|---|---|
+| click_static | one click | 2,100 | **1,003** |
+| layout_shift | banner pushes content down 80–120 px mid-flight | 2,616 | **690** |
+| modal_interrupt | consent modal pops over the target | 3,050 | **1,995 (2/3)** |
+| correction | "click the red button … no wait, the green one" | 1,889 | **526** |
+| form_fill | click field, type "Alice", click Save | 4,822 (2/3) | **848** |
+| menu | open File, then click Export (needs a second screen) | 3,123 | **1,797** |
+| shuffle_grid | tiles reshuffle mid-flight | 1,518 (2/3) | **1,237** |
+| moving_target | button slides 260+ px | 4,364 | **934** |
+| two_step_dialog | Delete, then confirm in a dialog | 3,064 | **2,190** |
+| late_load | target only appears after a load | 1,611 | **1,666** |
+
+Cells show the median over successful runs, with (successes/runs) where some failed. n is small (≤ 3 per cell after
+excluding rate-limited runs), so read the per-task numbers as indicative. Streaming lost on `late_load` (by ~50 ms):
+it asks before the report has loaded, so one round trip is spent on a screen without the target.
+
+### Each latency technique in isolation (`gemini-3.5-flash-lite`, n=4)
+
+`python -m bench.latency`: same screenshot, same instruction, one request at a time.
 
 | variant | TTFB p50 | first executable action p50 | total p50 | input tok | output tok | clicks on target |
 |---|---|---|---|---|---|---|
@@ -114,64 +143,70 @@ same instruction, n=4, free tier):
 | warm + 768 JPEG + terse lines | 675 ms | 693 ms | 693 ms | 1552 | 9 | 4/4 |
 | cold + 768 JPEG + terse lines | 833 ms | 834 ms | 834 ms | 1552 | 9 | 4/4 |
 
-- The fully optimised request (**warm connection, 768 px JPEG, terse output**) takes **693 ms** median versus
-  **995 ms** for the traditional request, about **30% less per model call** on the same model.
-- The terse protocol is the biggest lever on a real model: 9 output tokens instead of ~60.
-- **Correction to the simulated assumptions:** this model bills the **same image tokens** for a full PNG and a 768 px
-  JPEG (1,328 input tokens either way). Downscaling cuts upload size and a little latency, not tokens.
+
+- The optimised request (**warm connection, 768 px JPEG, terse output**) takes **693 ms** median versus **995 ms**
+  for the traditional request: about **30% less per model call** on the same model.
+- The terse protocol is the biggest per-request lever: 9 output tokens instead of ~60.
 - The model hit the target **4/4 in every variant**, so the terse 0–1000 coordinate format works on a real model.
-- End-to-end real runs (`results/gemini/`) found a failure mode the simulator could not: a click swallowed by a
-  modal's backdrop was repeated 4 times. Fix: the agent marks actions that changed nothing on screen as
-  `(no visible effect)` in the history it sends, and the prompt says not to repeat them.
 
-## Results
+### What the real model taught us
 
-### Which technique buys what (leave-one-out, simulated model, 50 runs each)
+Running against Gemini surfaced failure modes the simulator could not. Each fix is in the code and covered by a test
+where that is possible (`tests/test_agent.py`).
+
+| what happened on the real model | fix | effect |
+|---|---|---|
+| A click swallowed by a modal's backdrop was repeated 4 times (`modal_interrupt`: 12 s) | Actions that changed nothing on screen are sent back as `(no visible effect)` | the model dismisses the modal first |
+| …then the model declared the task done, counting the swallowed click | Prompt: an action marked `(no visible effect)` did not happen | 5/5 on a targeted re-test; still the one remaining failure mode (1 of 3 final runs) |
+| A replacement for a cancelled speculative request waited ~500 ms for an unrelated event | Wake the scheduler when the cancelled request has finished unwinding | replacement starts within ~7 ms |
+| `W` on a static screen waited for the 2 s heartbeat | Retry after `W` at 0.8 s, 1.6 s, then 2 s | |
+| A request kept thinking about a screen that changed under it (report finished loading) | Cancel a silent in-flight request on a big screen change, at most twice per instruction | |
+| …but re-asked on a frame captured mid-animation, then dropped its own stale answer | Wait for ~90 ms of stillness (max 0.5 s) before grounding any request | `layout_shift` 3.8 → 0.7 s |
+| The model answered "click File" *and* guessed the menu item below it; the guess executed before the menu opened | A click that follows our own click in the same answer waits for the UI to react, then is re-verified | `menu` 5.2 → 1.8 s |
+| Rate limits: every retry within the 15 s task budget burnt a request | Honour `retryDelay`; give up when the daily quota is exhausted | |
+
+(Before/after numbers are medians of the same task on the same model, from consecutive runs in `results/gemini_final*`
+and `results/gemini_prev_code`.)
+
+## Results in simulation
+
+The simulated model never misreads a screen and its latency is fixed by parameters (TTFT ≈ 330 ms + 90 ms per 1k input
+tokens, 180 tok/s, +220 ms on a cold connection), so it isolates what the *architecture* does. Same final code,
+10 tasks × 5 seeds per configuration.
+
+### Which technique buys what (leave-one-out)
 
 | configuration | success | runs with a wrong click | first action p50 | task complete p50 | input tok / task |
 |---|---|---|---|---|---|
-| sequential baseline | 49/50 | 1 | 1,878 ms | 3,450 ms | 2,145 |
-| **streaming (all techniques)** | **50/50** | **0** | **546 ms** | **580 ms** | 2,413 |
-| − speculative start on partial transcript | 50/50 | 0 | 1,159 ms | 1,321 ms | 1,733 |
-| − persistent warm HTTP/2 connection | 50/50 | 0 | 771 ms | 828 ms | 2,480 |
-| − downscaled single-tile image | 50/50 | 0 | 637 ms | 687 ms | **5,192** |
-| − execute-while-streaming | 50/50 | 0 | 550 ms | 595 ms | 2,427 |
-| − visual anchor | **48/50** | **2** | 495 ms | 622 ms | 2,441 |
-| − VAD commit gate | **46/50** | **4** | 526 ms | 578 ms | 2,428 |
+| sequential baseline | 49/50 | 1 | 1,885 ms | 3,459 ms | 2,145 |
+| **streaming (all techniques)** | 50/50 | 0 | 547 ms | 634 ms | 2,655 |
+| − speculative start on partial transcript | 50/50 | 0 | 1,183 ms | 1,361 ms | 1,916 |
+| − persistent warm HTTP/2 connection | 50/50 | 0 | 781 ms | 989 ms | 2,743 |
+| − downscaled image | 50/50 | 0 | 645 ms | 742 ms | 5,471 |
+| − execute-while-streaming | 50/50 | 0 | 553 ms | 641 ms | 2,655 |
+| − restart when the screen changes mid-request | 50/50 | 0 | 549 ms | 585 ms | 2,624 |
+| − visual anchor | 49/50 | 1 | 531 ms | 665 ms | 2,655 |
+| − VAD commit gate | 46/50 | 4 | 532 ms | 596 ms | 2,671 |
 
-Per task, median ms from end of speech to task complete:
+The token column for "− downscaled image" reflects the simulator's per-tile image billing. On Gemini, image tokens
+turned out to be fixed per image, so downscaling saves upload time there, not tokens.
+
+### Per task (simulated, median ms from end of speech to task complete)
 
 | task | what it tests | baseline | streaming |
 |---|---|---|---|
-| click_static | one click | 1,862 | **402** |
-| layout_shift | banner pushes content down 80–120 px mid-flight | 3,450 | **403** |
-| modal_interrupt | consent modal pops over the target | 3,510 | **1,353** |
-| correction | "click the red button … no wait, the green one" | 1,865 | **402** |
-| form_fill | click field, type "Alice", click Save | 5,367 | **592** |
-| menu | open File, then click Export (needs a second screen) | 3,579 | **1,140** |
-| shuffle_grid | tiles reshuffle mid-flight | 1,841 (4/5 ok) | **551** |
-| moving_target | button slides 260+ px | 3,485 | **547** |
-| two_step_dialog | Delete, then confirm in a dialog | 3,530 | **1,152** |
-| late_load | target only appears after a load | 3,344 | **1,207** |
+| click_static | one click | 1,852 | **403** |
+| layout_shift | banner pushes content down 80–120 px mid-flight | 3,470 | **404** |
+| modal_interrupt | consent modal pops over the target | 3,541 | **1,127** |
+| correction | "click the red button … no wait, the green one" | 1,875 | **403** |
+| form_fill | click field, type "Alice", click Save | 5,335 | **599** |
+| menu | open File, then click Export (needs a second screen) | 3,578 | **1,154** |
+| shuffle_grid | tiles reshuffle mid-flight | 1,845 (4/5) | **563** |
+| moving_target | button slides 260+ px | 3,482 | **558** |
+| two_step_dialog | Delete, then confirm in a dialog | 3,552 | **1,166** |
+| late_load | target only appears after a load | 3,359 | **1,295** |
 
-### Findings
-1. **The latency floor moves from the model to the human.** For one-step tasks the streaming agent had its answer
-   *before the user finished talking*. The 402 ms it reports is almost entirely the VAD commit gate (50 ms VAD lag + 350 ms
-   silence). The baseline pays STT endpointing (700 ms), then a cold connection, a 4-tile upload, a verbose answer and a fixed settle.
-2. **Speculating on partial transcripts is the biggest lever** (−740 ms median). It costs extra calls, about 1.7
-   cancelled requests per task. Cancelling early keeps the token bill flat.
-3. **Correctness and latency trade off explicitly at the commit gate.** Dropping the gate saves ~240 ms on one-step tasks
-   (402 → 160 ms) and breaks self-corrections. A 350 ms hold covers a typical hesitation before "no wait"; a longer pause would beat it.
-4. **The visual anchor is cheap insurance, not a speed-up.** It retargets or drops stale clicks for 0.07–4.5 ms. It is
-   deliberately conservative: when the UI changes *around* the target (a modal animating in), it drops a click that
-   might have landed. On `modal_interrupt` that cost ~450 ms on 1 seed and saved ~240 ms on 2 others.
-5. **Execute-while-streaming barely matters for one-line answers.** It matters when a single answer holds several actions
-   (`form_fill`: click → type → click) or when output is slow. With a terse protocol, most answers are 1–3 lines.
-6. **A simulator must not know more than the frame.** The first version of the simulated model read the live page
-   and "saw" UI changes that had not reached the frame yet (~22 ms screencast latency). That produced a confidently
-   wrong retarget. Fixed by snapshotting ground truth per frame (`arena.snapshot()`).
-
-### When the model is slower, the anchor decides correctness
+### When the model is slower, the anchor decides correctness (earlier version of the agent)
 Simulated TTFT ≈ 900 ms + prefill (closer to real vision requests), the four tasks whose UI changes mid-flight,
 10 seeds each ([report](results/report-slow-model.html)):
 
@@ -185,6 +220,7 @@ Without the anchor, `shuffle_grid` fails **10/10**: the click lands on whichever
 The one place the anchor costs time is `moving_target` (1,676 vs 1,146 ms). It refuses to click while the
 button is mid-slide, where a missed click on empty space would have been harmless.
 
+
 ### Per-frame and per-action costs (measured, 1 CPU core)
 
 | step | cost |
@@ -196,11 +232,35 @@ button is mid-slide, where a missed click on empty space would have been harmles
 | desktop capture (`mss`, 1280×800, Xvfb) | 30 FPS; grab 1.2–1.6 ms, encode 2.1–2.4 ms, grab→agent 3–4 ms |
 | xdotool click / pynput click | 4–5 ms / ~12 ms |
 
+
+## Findings
+1. **The architecture wins on a real model too, by less than in simulation.** 17 of 20 paired runs were faster,
+   median 1.87×, with zero wrong clicks. In simulation the agent usually has its answer before you finish talking,
+   so latency collapses to the 350 ms commit gate. A real vision request takes 0.7–2.5 s, and that time is still paid
+   once per screen the task needs.
+2. **Speculating on partial transcripts is the biggest lever.** It overlaps the model call with your speech and with
+   the recogniser's endpointing delay. Its cost is extra calls, most of them cancelled within a few hundred ms.
+3. **Correctness and latency trade off explicitly at the commit gate.** Without it, self-corrections fail; with it,
+   one-step tasks wait 350 ms of silence. A longer hesitation than that would beat it.
+4. **The visual anchor is insurance, not a speed-up.** It costs 0.07–4.5 ms per click and decides correctness once
+   the model is slow enough for the UI to change mid-request (with a 900 ms simulated model, 0 vs 10 wrong clicks).
+5. **Terse output matters more than anything on the request itself.** On the real model it removes ~50 output tokens
+   per action, which is most of the per-request saving.
+6. **A real model fails in ways a simulator cannot.** Swallowed clicks, guessed next steps and premature "done" all
+   came from the real runs. The agent now feeds observed effects back to the model and re-verifies anything
+   grounded on a screen that its own actions have since changed.
+7. **Some fixes only pay on a slow model.** Restarting a request when the screen changes under it costs ~50 ms in
+   simulation, where requests take ~0.4 s and finish before most changes land (`− restart` row above). It
+   exists for real requests that take 1–2 s, where an answer about a screen that has since changed costs a full round trip.
+8. **A simulator must not know more than the frame.** The first simulated model read the live page and "saw" UI changes
+   that had not reached the frame yet (~22 ms screencast latency), which produced a confidently wrong retarget. Fixed
+   by snapshotting ground truth per frame (`arena.snapshot()`).
+
 ## Try it
 
 ```bash
 pip install -r requirements.txt
-python -m pytest -q                                    # 17 tests
+python -m pytest -q                                    # 20 tests
 
 # no key, no mic: simulated model + scripted voice on the arena (headless)
 python -m rtcua.live --screen browser --sim --speech script --say "Click the submit button" --exit-when-done
@@ -217,19 +277,19 @@ API, but typed input works everywhere.
 ### Run it on a real model
 
 ```bash
-export GEMINI_API_KEY=...       # free-tier key from AI Studio (project without billing)
-python -m bench.latency --model gemini-3.5-flash-lite --n 5               # isolates each latency lever on the real model
-python -m bench.run --backend gemini --model gemini-3.5-flash-lite \
-       --configs baseline,streaming --seeds 2 --pause-between 4           # end-to-end, rate-limit friendly
-python -m bench.report results/gemini-*.jsonl -o results/report-gemini.html
-python -m bench.demo --backend gemini                                     # side-by-side video
+export GEMINI_API_KEY=...       # AI Studio key from a project without billing (free tier: 500 requests/day per model)
+python -m bench.latency --model gemini-3.5-flash-lite --n 4                # each latency technique in isolation
+python -m bench.run --backend gemini --model gemini-3.1-flash-lite \
+       --configs baseline,streaming --seeds 3 --pause-between 6 --out results/gemini_final
+python -m bench.report results/gemini_final/*.jsonl --exclude-api-errors -o results/report-gemini.html
+python -m bench.demo --backend gemini --model gemini-3.1-flash-lite --pause-between 10 --out results/demo_gemini
 ```
 
 ### Reproduce the simulated results
 
 ```bash
-python -m bench.run --backend sim --configs all --seeds 5      # ~30 min, 400 runs
-python -m bench.report results/sim-*.jsonl -o results/report-sim.html
+python -m bench.run --backend sim --configs all --seeds 5 --out results/sim_final   # ~40 min, 450 runs
+python -m bench.report results/sim_final/*.jsonl -o results/report-sim.html
 python -m bench.micro                                         # perception costs + back-pressure demo
 python -m bench.demo --backend sim                            # results/demo/demo.mp4
 python bench/arena/selftest.py                                # arena ground-truth checks (359)
@@ -242,12 +302,11 @@ python bench/arena/selftest.py                                # arena ground-tru
 | screen (Chromium screencast, desktop `mss` capture) | real |
 | actions (Playwright input, xdotool, pynput) | real |
 | task success and wrong clicks | real, judged by the arena page |
-| speech | **scripted** in the benchmark: words at 380 ms each, partial transcripts 120 ms after each word, VAD with 50 ms lag, final transcript 700 ms after the last word. The live demo uses real Web Speech + VAD. |
-| model | **simulated** in the published numbers: perfect grounding from a per-frame ground-truth snapshot; TTFT = 330 ms + 90 ms/1k input tokens (×lognormal jitter), 180 output tok/s, +220 ms on a cold connection, upload at 20 Mbit/s. The Gemini backend (`rtcua/model/gemini.py`) is implemented, but its runs were blocked by the API key. |
+| model | **real** (`gemini-3.1-flash-lite`, `gemini-3.5-flash-lite`) in the "real model" sections; **simulated** in the "simulation" sections |
+| speech | **scripted** in every benchmark: words at 380 ms each, partial transcripts 120 ms after each word, VAD with 50 ms lag, final transcript 700 ms after the last word. The live demo (`rtcua.live --speech web`) uses real Web Speech + VAD. |
 
-Because the simulated model never misreads a screen, absolute success rates are optimistic for *both* agents. Its
-timing parameters favour neither side: the same parameters drive both agents, and the baseline gets a generous
-0.5 s settle.
+The simulator's timing parameters favour neither side: the same parameters drive both agents, and the baseline gets a
+generous 0.5 s settle after each action.
 
 ## Repository layout
 
@@ -272,9 +331,11 @@ tests/            unit tests + live smoke tests (Xvfb)
 ```
 
 ## Limitations and next steps
-- **Real-model numbers are pending.** Run `bench.latency` and `bench.run --backend gemini` with a working key. Expect the
-  absolute gaps to grow: real vision TTFT is usually longer than the simulated 330 ms, and that is exactly where
-  speculation and the anchor pay most.
+- **Small real-model samples.** Free-tier quotas (500 requests per day per model, low per-minute limits) cap the real
+  benchmark at a few seeds per task. Streaming makes about twice as many calls, so it is also the more exposed of the
+  two to per-minute limits.
+- **Premature "done"** after dismissing a popup is the remaining real-model failure. Verifying "done" against the
+  screen with one extra call would fix it, at the cost of a round trip per task.
 - A native streaming multimodal API (Gemini Live / OpenAI Realtime) could replace the request-per-event model. The
   scheduling, intent versioning and execution guards would carry over unchanged.
 - The commit gate is a fixed 350 ms. An adaptive gate (learned from the user's pause patterns, or skipped for

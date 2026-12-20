@@ -123,6 +123,7 @@ async def main() -> None:
     ap.add_argument("--baseline-settle", type=float, default=0.5)
     ap.add_argument("--sim-ttft-ms", type=float, default=330.0)
     ap.add_argument("--sim-tok-s", type=float, default=180.0)
+    ap.add_argument("--pause-between", type=float, default=0.0, help="seconds between runs (API rate limits)")
     args = ap.parse_args()
     args.record_dir = os.path.abspath(os.path.join(args.out, "raw"))
     os.makedirs(args.record_dir, exist_ok=True)
@@ -133,6 +134,8 @@ async def main() -> None:
         for c in ("baseline", "streaming"):
             r = await run_one(args, task, args.seed, c)
             rows[c] = r
+            if args.pause_between:
+                await asyncio.sleep(args.pause_between)
             print(f"{tid} {c}: ok={r['success']} complete={r['complete_ms']}", flush=True)
         clip = os.path.join(args.out, f"{tid}.mp4")
         compose(task, rows, os.path.join(args.out, "work", tid), clip)
