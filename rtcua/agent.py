@@ -38,7 +38,7 @@ import numpy as np
 
 from .bus import LatestSlot, Pulse
 from .intent import IntentTracker, actionable
-from .model.base import InferRequest, StreamResult
+from .model.base import InferRequest, StreamResult, backoff_after_error
 from .perception import anchor, diff, model_image, thumbnail
 from .protocol import StreamParser
 from .types import ActionRecord, Command, Frame, now
@@ -105,6 +105,7 @@ class StreamingAgent:
         self._done = False
         self.gave_up = False              # stopped because of the request budget, not because it finished
         self._waits = 0                   # consecutive "W" answers (drives the retry backoff)
+        self._errors = 0                  # consecutive failed requests (drives error back-off)
         self._scene_restarts: dict[int, int] = {}   # per intent barrier
         self._last_action_t = 0.0
         self._task_requests = 0
@@ -290,10 +291,19 @@ class StreamingAgent:
                      image_tokens=u.image_tokens, cancelled=u.cancelled, bad_lines=parser.bad_lines,
                      ttft_ms=((req.result.t_first_token - req.result.t_start) * 1000) if req.result.t_first_token else None)
         if req.result.error:
-            await asyncio.sleep(0.5)
+            self._errors += 1
+            delay = backoff_after_error(req.result, self._errors - 1)
+            if delay is None:
+                self.log("give_up", why="quota exhausted: " + (req.result.error or "")[:80])
+                self.gave_up = True
+                self._done = True
+                return
+            await asyncio.sleep(delay)
             self._need_infer = True
             self.wake.fire("error")
-        elif req.emitted == 0:
+            return
+        self._errors = 0
+        if req.emitted == 0:
             self._need_infer = True
             self.wake.fire("empty")
         else:

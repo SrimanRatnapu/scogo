@@ -98,3 +98,37 @@ def test_wait_answer_is_retried_quickly_on_a_static_screen():
         assert later and later[0] - waits[0]["t"] < 1.2, "W was not retried before the heartbeat"
         assert env.clicks
     asyncio.run(go())
+
+
+class ChangingEnv(FakeEnv):
+    """A static screen that changes once, `change_after` seconds after start
+    (e.g. a report finishes loading)."""
+
+    def __init__(self, change_after):
+        super().__init__()
+        img = np.full((400, 640, 3), 230, np.uint8)
+        cv2.rectangle(img, (100, 60), (540, 340), (30, 30, 160), -1)
+        self.jpeg2 = cv2.imencode(".jpg", img)[1].tobytes()
+        self.change_after = change_after
+
+    async def frames(self):
+        yield Frame(1, now(), self.jpeg, self.width, self.height)
+        await asyncio.sleep(self.change_after)
+        yield Frame(2, now(), self.jpeg2, self.width, self.height)
+        await asyncio.Event().wait()
+
+
+def test_request_is_restarted_when_the_screen_changes_under_it():
+    async def go():
+        # final transcript arrives quickly; the request takes 1.5 s; the screen changes 0.4 s into it
+        env, model = ChangingEnv(change_after=0.9), FakeModel(delay=1.5)
+        speech = ScriptedSpeech("click the button", words_ms=150, endpoint_ms=100)
+        speech.start_t = None
+        agent = StreamingAgent(env, model, speech, AgentConfig())
+        await _run(agent, speech, 3.5)
+        tl = agent.timeline
+        restarts = [e for e in tl if e["kind"] == "cancel" and e.get("why") == "scene_changed"]
+        assert restarts, "in-flight request should be restarted on a big screen change"
+        later = [e for e in tl if e["kind"] == "req_start" and e["t"] > restarts[0]["t"]]
+        assert later and later[0]["frame_seq"] == 2, "the new request must use the changed frame"
+    asyncio.run(go())

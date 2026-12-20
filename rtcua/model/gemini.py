@@ -17,6 +17,7 @@ import asyncio
 import base64
 import json
 import os
+import re
 from typing import AsyncIterator, Optional
 
 import httpx
@@ -26,6 +27,16 @@ from ..types import now
 from .base import InferRequest, StreamResult, build_user_text, image_tokens
 
 BASE = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
+def _retry_after(r: httpx.Response, body: bytes) -> Optional[float]:
+    """Server-requested back-off: Retry-After header or google.rpc.RetryInfo."""
+    if r.headers.get("retry-after", "").replace(".", "", 1).isdigit():
+        return float(r.headers["retry-after"])
+    m = re.search(rb'"retryDelay":\s*"([0-9.]+)s"', body)
+    if m:
+        return float(m.group(1))
+    return 2.0 if r.status_code in (429, 503) else None
 
 
 class GeminiBackend:
@@ -96,7 +107,9 @@ class GeminiBackend:
         try:
             async with client.stream("POST", f"{BASE}/chat/completions", json=self._body(req)) as r:
                 if r.status_code != 200:
-                    result.error = f"HTTP {r.status_code}: {(await r.aread())[:300]!r}"
+                    body = await r.aread()
+                    result.error = f"HTTP {r.status_code}: {body[:300]!r}"
+                    result.retry_after_s = _retry_after(r, body)
                     return
                 async for line in r.aiter_lines():
                     if not line.startswith("data: "):

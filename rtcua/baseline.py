@@ -17,7 +17,7 @@ import itertools
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from .model.base import InferRequest, StreamResult
+from .model.base import InferRequest, StreamResult, backoff_after_error
 from .protocol import parse_baseline
 from .types import now
 
@@ -62,6 +62,7 @@ class SequentialAgent:
             if ev.final:
                 text = ev.text
                 break
+        errors = 0
         for _ in range(self.cfg.max_steps):
             frame = await self.env.screenshot()
             rid = next(self._ids)
@@ -78,8 +79,14 @@ class SequentialAgent:
                      cancelled=False, bad_lines=0,
                      ttft_ms=((res.t_first_token - res.t_start) * 1000) if res.t_first_token else None)
             if res.error:
-                await asyncio.sleep(1.0)
+                errors += 1
+                delay = backoff_after_error(res, errors - 1)
+                if delay is None:
+                    self.log("give_up", why="quota exhausted")
+                    return
+                await asyncio.sleep(delay)
                 continue
+            errors = 0
             cmd = parse_baseline(res.text, frame.width, frame.height)
             if cmd is None:
                 self.log("action", id=rid, raw=res.text[:80], op="invalid", outcome="dropped_invalid")

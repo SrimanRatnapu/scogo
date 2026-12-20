@@ -38,6 +38,7 @@ class StreamResult:
     text: str = ""
     usage: Usage = field(default_factory=Usage)
     error: Optional[str] = None
+    retry_after_s: Optional[float] = None   # server-requested back-off (429 / 503)
 
 
 class ModelBackend(Protocol):
@@ -67,3 +68,14 @@ def build_user_text(req: InferRequest) -> str:
     state = "final" if req.transcript_final else "LIVE - the user may still be talking"
     return (f"Actions already taken for this request:\n{hist}\n\n"
             f"Transcript ({state}): \"{req.transcript}\"")
+
+
+def backoff_after_error(result: StreamResult, attempt: int) -> Optional[float]:
+    """Seconds to wait before retrying a failed request, or None to give up.
+
+    Honours the server's retry delay (rate limits); otherwise exponential from
+    0.5 s.  A delay beyond a minute means a quota is exhausted (e.g. a daily
+    cap): retrying would only burn requests, so give up."""
+    if result.retry_after_s is not None:
+        return None if result.retry_after_s > 60 else result.retry_after_s
+    return min(8.0, 0.5 * 2 ** attempt)
