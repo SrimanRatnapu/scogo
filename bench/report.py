@@ -68,17 +68,29 @@ def main() -> None:
     ap.add_argument("files", nargs="+")
     ap.add_argument("-o", "--out", default="results/report.html")
     ap.add_argument("--title", default=None)
+    ap.add_argument("--exclude-api-errors", action="store_true",
+                    help="drop runs where the model API returned an error or never answered (rate limits, overload)")
     ap.add_argument("--sim-ttft-ms", type=float, default=330.0, help="the simulated TTFT the runs used (for the caption)")
     args = ap.parse_args()
     rows = []
     for f in args.files:
         rows += [json.loads(l) for l in open(f) if l.strip()]
+    if args.exclude_api_errors:
+        def api_failed(r):
+            tl = r.get("timeline", [])
+            hung = any(e["kind"] == "req_start" for e in tl) and not any(e["kind"] == "req_end" for e in tl)
+            return bool(r.get("errors")) or hung
+        dropped = sum(api_failed(r) for r in rows)
+        rows = [r for r in rows if not api_failed(r)]
+        print(f"excluded {dropped} runs with API errors")
+    else:
+        dropped = 0
     backend = rows[0]["backend"] if rows else "?"
     pairs = {(r["task"], r["seed"]) for r in rows}
     sched = asyncio.run(schedules(pairs))
     data = {"rows": [slim(r) for r in rows], "schedules": sched, "speech": speech_words(),
             "backend": backend, "tasks": [t.id for t in TASKS if any(r["task"] == t.id for r in rows)],
-            "configs": list(dict.fromkeys(r["config"] for r in rows)), "sim_ttft": args.sim_ttft_ms}
+            "configs": list(dict.fromkeys(r["config"] for r in rows)), "sim_ttft": args.sim_ttft_ms, "excluded": dropped}
     title = args.title or ("Streaming vs. sequential computer-use agent — " +
                            ("simulated model" if backend == "sim" else backend))
     html = TEMPLATE.replace("__DATA__", json.dumps(data)).replace("__TITLE__", title)
@@ -166,7 +178,8 @@ $("#badge").textContent = D.backend === "sim" ? "SIMULATED model latency" : "rea
 $("#lede").textContent = (D.backend === "sim"
   ? "Model calls are simulated: perfect grounding, latency from fixed parameters (TTFT ≈ " + D.sim_ttft + " ms + prefill, 180 tok/s). Screen, speech timing, actions and scoring are real. Use these numbers for the architecture's shape, not for absolute model latency."
   : "Real model calls; screen, actions and scoring are real; speech is a scripted streaming-STT stream.") +
-  " " + rows.length + " runs over " + D.tasks.length + " tasks.";
+  " " + rows.length + " runs over " + D.tasks.length + " tasks." +
+  (D.excluded ? " " + D.excluded + " runs where the model API returned a rate-limit/overload error or never answered are excluded (for both agents)." : "");
 
 // ---------------------------------------------------------------- tiles
 (function(){
@@ -212,8 +225,11 @@ function drawDumb(){
       hit.addEventListener("mousemove", e => showTip(e, `<b>${d.t}</b><br>${name}: ${fmt(d[k])} median<br>${ok}/${n} runs succeeded`));
       hit.addEventListener("mouseleave", hideTip);
     });
-    if (d.s != null) el("text", {x:x(d.s)-10, y:y+4, "text-anchor":"end", class:"lab2"}, svg).textContent = fmt(d.s);
-    if (d.b != null) el("text", {x:x(d.b)+10, y:y+4, class:"lab2"}, svg).textContent = fmt(d.b);
+    // label the left dot on its left and the right dot on its right, so labels never collide
+    const vals = [d.s, d.b].filter(v => v != null);
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    if (vals.length) el("text", {x:x(lo)-10, y:y+4, "text-anchor":"end", class:"lab2"}, svg).textContent = fmt(lo);
+    if (vals.length === 2) el("text", {x:x(hi)+10, y:y+4, class:"lab2"}, svg).textContent = fmt(hi);
   });
   $("#tbl1").innerHTML = "<table><tr><th>task</th><th>baseline ok</th><th>baseline p50</th><th>streaming ok</th><th>streaming p50</th><th>speed-up</th></tr>" +
     data.map(d => `<tr><td>${d.t}</td><td>${d.bok}/${d.bn}</td><td>${fmt(d.b)}</td><td>${d.sok}/${d.sn}</td><td>${fmt(d.s)}</td><td>${d.b&&d.s ? (d.b/d.s).toFixed(1)+"×" : "–"}</td></tr>`).join("") + "</table>";

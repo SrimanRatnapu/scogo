@@ -61,6 +61,7 @@ class AgentConfig:
     settle_first_ms: float = 250.0    # after acting: wait up to this for the UI to react
     settle_quiet_ms: float = 90.0     # ... then for this much quiet
     settle_max_ms: float = 700.0
+    quiet_max_ms: float = 500.0       # before a request: wait at most this long for an animating screen to settle
     optimistic_done: bool = True      # trust "." emitted after actions in the same response
     max_requests_per_task: int = 12
     # screen regions (x0, y0, x1, y1 in screen px) whose changes never count as a
@@ -82,6 +83,7 @@ class _Req:
     outstanding: int = 0
     stale: bool = False
     first_logged: bool = False
+    last_op_pointer: bool = False      # the last command executed from this request was a click
 
 
 class StreamingAgent:
@@ -226,6 +228,7 @@ class StreamingAgent:
                 continue
             if self._last_action_t and now() - self._last_action_t < self.cfg.settle_max_ms / 1000:
                 await self._settle()
+            await self._quiet()
             frame = self.latest.peek()
             if frame is None:
                 continue
@@ -240,6 +243,14 @@ class StreamingAgent:
         first_deadline = t_act + self.cfg.settle_first_ms / 1000
         while now() < first_deadline and self._last_change_t <= t_act:
             await asyncio.sleep(0.01)
+        while now() < deadline and now() - self._last_change_t < self.cfg.settle_quiet_ms / 1000:
+            await asyncio.sleep(0.01)
+
+    async def _quiet(self) -> None:
+        """Don't ground a request on a frame that is mid-animation (a banner
+        sliding in, a list reshuffling): wait until the screen has been still
+        for settle_quiet_ms, at most quiet_max_ms."""
+        deadline = now() + self.cfg.quiet_max_ms / 1000
         while now() < deadline and now() - self._last_change_t < self.cfg.settle_quiet_ms / 1000:
             await asyncio.sleep(0.01)
 
@@ -376,6 +387,11 @@ class StreamingAgent:
             return self._record(cmd, "dropped_stale_intent")
 
         x, y, outcome, detail = cmd.x, cmd.y, "executed", ""
+        if cmd.is_pointer() and self.cfg.verify_anchor and req is not None and req.last_op_pointer:
+            # this command was grounded on a frame from before our own click
+            # (which may have opened a menu or dialog): let the UI react first,
+            # so the anchor check below compares against what is there now
+            await self._settle()
         if cmd.is_pointer() and self.cfg.verify_anchor and req is not None:
             latest = self.latest.peek()
             if latest is not None and latest.seq != req.frame.seq:
@@ -393,6 +409,7 @@ class StreamingAgent:
         await self._act(cmd, x, y)
         if req:
             req.executed += 1
+            req.last_op_pointer = cmd.is_pointer()
         self.intent.history.append(self._describe(cmd, x, y))
         self._last_action_t = now()
         self._waits = 0
