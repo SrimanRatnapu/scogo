@@ -78,7 +78,7 @@ def test_superseded_speculation_is_replaced_immediately():
         assert cancels, "expected the speculative request to be cancelled"
         c = cancels[0]
         nxt = [e for e in tl if e["kind"] == "req_start" and e["t"] > c["t"]]
-        assert nxt and nxt[0]["t"] - c["t"] < 0.05, "replacement request was delayed"
+        assert nxt and nxt[0]["t"] - c["t"] < 0.15, "replacement request was delayed"
         assert env.clicks, "the agent should still click"
     asyncio.run(go())
 

@@ -39,6 +39,7 @@ CONFIGS: dict[str, dict[str, Any]] = {
     "-anchor": {"kind": "streaming", "persistent": True, "cfg": replace(FULL, verify_anchor=False)},
     "-small_image": {"kind": "streaming", "persistent": True, "cfg": replace(FULL, image_max_side=4096, image_quality=90)},
     "-persistent": {"kind": "streaming", "persistent": False, "cfg": FULL},
+    "-scene_restart": {"kind": "streaming", "persistent": True, "cfg": replace(FULL, restart_on_scene_change=False)},
     "-commit_gate": {"kind": "streaming", "persistent": True, "cfg": replace(FULL, commit_hold_ms=0.0)},
 }
 

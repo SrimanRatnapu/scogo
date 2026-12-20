@@ -53,6 +53,9 @@ class AgentConfig:
     image_max_side: int = 768         # downscale frames sent to the model
     image_quality: int = 70
     heartbeat_s: float = 2.0          # longest re-check interval while a task is active and nothing changed
+    restart_on_scene_change: bool = True   # cancel a silent in-flight request when the screen changes under it
+    restart_min_age_s: float = 0.12        # ... unless it only just started (its frame is still fresh)
+    max_scene_restarts: int = 2            # per instruction, so animations cannot cause thrash
     wait_retry_s: float = 0.4         # after the model says W: re-check after 0.8 s, 1.6 s, then heartbeat_s
     scene_threshold: float = 0.004    # fraction of thumbnail cells that must change to count as "scene changed"
     settle_first_ms: float = 250.0    # after acting: wait up to this for the UI to react
@@ -102,6 +105,7 @@ class StreamingAgent:
         self._done = False
         self.gave_up = False              # stopped because of the request budget, not because it finished
         self._waits = 0                   # consecutive "W" answers (drives the retry backoff)
+        self._scene_restarts: dict[int, int] = {}   # per intent barrier
         self._last_action_t = 0.0
         self._task_requests = 0
         self._gate_changed = asyncio.Event()
@@ -130,7 +134,25 @@ class StreamingAgent:
             if self._active and not self._done and self._last_sent_thumb is not None:
                 ch = diff(frame.thumb, self._last_sent_thumb, frame.width, frame.height)
                 if ch.score >= self.cfg.scene_threshold:
+                    self._maybe_restart_on_scene_change(frame)
                     self.wake.fire("scene")
+
+    def _maybe_restart_on_scene_change(self, frame: Frame) -> None:
+        """The screen changed while a request is still thinking and has not
+        produced anything yet: its answer will be about a screen that no longer
+        exists (a target that just loaded, a banner that moved everything).
+        Cancel it and ask again on the fresh frame.  Bounded per instruction so
+        an animation cannot make the agent thrash."""
+        req = self._req
+        if not self.cfg.restart_on_scene_change or req is None or req.task is None or req.task.done():
+            return
+        if req.emitted > 0 or now() - req.result.t_start < self.cfg.restart_min_age_s or not req.result.t_start:
+            return
+        if self._scene_restarts.get(self.intent.barrier, 0) >= self.cfg.max_scene_restarts:
+            return
+        self._scene_restarts[self.intent.barrier] = self._scene_restarts.get(self.intent.barrier, 0) + 1
+        self._cancel_inflight("scene_changed")
+        self._need_infer = True
 
     def _masked(self, thumb: np.ndarray, frame: Frame) -> np.ndarray:
         if not self.cfg.ignore_regions:

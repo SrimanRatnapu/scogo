@@ -160,7 +160,7 @@ function hideTip(){ tip.style.display = "none"; }
 const rows = D.rows, CFG = D.configs;
 const has = c => rows.some(r => r.config === c);
 const sel = (c, t) => rows.filter(r => r.config === c && (!t || r.task === t));
-const LABEL = {"baseline":"sequential baseline","streaming":"streaming (all techniques)","-stream_exec":"− execute-while-streaming","-speculate":"− speculative start on partial transcript","-anchor":"− visual anchor check","-small_image":"− downscaled single-tile image","-persistent":"− persistent warm connection","-commit_gate":"− VAD commit gate"};
+const LABEL = {"baseline":"sequential baseline","streaming":"streaming (all techniques)","-stream_exec":"− execute-while-streaming","-speculate":"− speculative start on partial transcript","-anchor":"− visual anchor check","-small_image":"− downscaled single-tile image","-persistent":"− persistent warm connection","-commit_gate":"− VAD commit gate","-scene_restart":"− restart when the screen changes mid-request"};
 
 $("#badge").textContent = D.backend === "sim" ? "SIMULATED model latency" : "real model: " + D.backend;
 $("#lede").textContent = (D.backend === "sim"
